@@ -37,7 +37,7 @@ A Kotlin-based framework for creating interactive programming challenges and edu
 
 ReadingBat Core is built using modern Kotlin technologies:
 
-- **Web Framework**: Ktor 3.6.1 with CIO engine
+- **Web Framework**: Ktor 3.6.2 with CIO engine
 - **Database**: PostgreSQL through the PostgreSQL JDBC driver, with Exposed ORM (`exposed-kotlin-datetime`) and HikariCP connection pooling
 - **Authentication**: OAuth (GitHub, Google, verified-email required) with signed + encrypted session cookies
 - **Script Execution**: JSR-223 scripting engines for safe code evaluation
@@ -181,9 +181,23 @@ make publish-local            # Publish to the local Maven repository
 make publish-local-snapshot   # Publish a -SNAPSHOT to the local Maven repository
 make publish-snapshot         # Publish a signed -SNAPSHOT to Maven Central
 make publish-maven-central    # Publish and release a signed version to Maven Central
+make release-check            # Fail unless this checkout is fit to publish the version (publishes nothing)
+make release                  # Gate, build, test, publish to Maven Central (asks first), and push the tag
 ```
 
-The two Maven Central targets run only on macOS, because they read their secrets from the keychain rather than from a
+To release, merge the version bump in `gradle.properties` along with a dated section for the version in
+`CHANGELOG.md`, `RELEASE_NOTES.md`, and the docs site's `release-notes.md`, each ending with a link that compares the
+previous release with the new one. Then run `make release` from an up-to-date `master` with Docker running. It starts
+with `make release-check`, which fails unless the checkout is clean and matches `origin/master`, the release notes are
+in place, every CI check has passed for the commit, and Maven Central doesn't have the version yet. It then runs the
+build and tests and asks before publishing anything. It publishes `readingbat-core` and `readingbat-kotest` to Maven
+Central, pushes the version's tag, and prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
+
+```bash
+make -s release-notes | gh release create <version> --verify-tag --title v<version> --notes-file -
+```
+
+The Maven Central targets, and so the release targets, run only on macOS, because they read their secrets from the keychain rather than from a
 file:
 
 - **Signing key.** `GPG_SIGNING_KEY_ID` must name a secret key in your GPG keyring, and the key's passphrase must be in

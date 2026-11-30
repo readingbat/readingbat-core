@@ -6,6 +6,7 @@
         depends versions versions-all kdocs check-site upgrade-site upgrade-wrapper \
         clean-docs site \
         publish-local publish-local-snapshot publish-snapshot publish-maven-central \
+        release release-check release-tag release-notes _confirm-release \
         _check-gpg-env _check-maven-central-env _require-version _require-gradle-version
 
 VERSION := $(shell sed -n 's/^version=\(.*\)/\1/p' gradle.properties)
@@ -13,6 +14,28 @@ GRADLE_VERSION := $(shell sed -n 's/^gradle-wrapper = "\(.*\)"/\1/p' gradle/libs
 
 WEBSITE_DIR := website
 SITE_DIR := $(WEBSITE_DIR)/readingbat-core
+
+# `make release` publishes only from a clean, up-to-date checkout of this branch whose GitHub CI has passed.
+RELEASE_BRANCH ?= master
+# The artifacts every publish releases to Maven Central, as $(MAVEN_GROUP):<artifact>, at one version: the subprojects
+# that configurePublishing() in build.gradle.kts applies the publishing plugin to. release-check and the release's
+# confirmation read them from here.
+MAVEN_GROUP := $(shell sed -n 's/^group=\(.*\)/\1/p' gradle.properties)
+MAVEN_ARTIFACTS := readingbat-core readingbat-kotest
+MAVEN_CENTRAL_URL := https://repo1.maven.org/maven2/$(subst .,/,$(MAVEN_GROUP))
+# VERSION with its dots escaped, for the extended regexes that find VERSION's release notes headings
+VERSION_RE := $(subst .,\.,$(VERSION))
+# The release notes every release adds a VERSION section to. CHANGELOG.md heads it '## [VERSION] - YYYY-MM-DD' and
+# the other two '## vVERSION — YYYY-MM-DD'; each ends it with a compare/PREVIOUS...VERSION link, the full changelog.
+RELEASE_NOTES_FILES := CHANGELOG.md RELEASE_NOTES.md $(SITE_DIR)/docs/release-notes.md
+# The CI jobs that must have passed for the release commit, as workflow-file/job-name, separated by semicolons since
+# job names can hold spaces. make release itself runs only the build and tests (ci-build), so these are what cover the
+# Linux test run, with its WebKit browser tests, the Tailwind CSS freshness check, and the workflow audit. docs.yml's
+# deploy is here because it builds the docs site from the release commit, release notes included, and a push to master
+# is what publishes the site. CodeQL's default setup has no workflow file, so its analyses count only among the checks
+# that must all pass. Renaming one of these jobs, or adding a check a release should wait for, means updating this list.
+RELEASE_REQUIRED_JOBS := test.yml/test;tailwind-css.yml/Generated CSS matches its source;\
+	zizmor.yml/Audit GitHub Actions workflows;docs.yml/deploy
 
 GPG_ENV = \
 	ORG_GRADLE_PROJECT_signingInMemoryKey="$$(gpg --armor --export-secret-keys "$$GPG_SIGNING_KEY_ID")" \
@@ -187,6 +210,108 @@ publish-snapshot: _require-version _check-gpg-env _check-maven-central-env ## Pu
 
 publish-maven-central: _require-version _check-gpg-env _check-maven-central-env ## Publish and release a signed version to Maven Central
 	$(GPG_ENV) $(MAVEN_CENTRAL_ENV) ./gradlew publishAndReleaseToMavenCentral
+
+# Publishes nothing: it fails unless this checkout is fit to publish VERSION. The local checks run first, then the
+# network ones (GitHub's CI checks for HEAD, Maven Central). Each of RELEASE_NOTES_FILES needs a dated VERSION section
+# and a compare link from the previous release, the CHANGELOG section below VERSION's, whose tag those links compare
+# from. Every CI check passing isn't enough, since with [skip ci] or a disabled workflow a lone third-party check can
+# be the whole list: each RELEASE_REQUIRED_JOBS job must also have run for HEAD and passed. And Maven Central must
+# answer that each artifact is missing, since an unreachable Maven Central is no sign that VERSION is unpublished.
+release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail unless this checkout is fit to publish VERSION
+	@case "$(VERSION)" in *SNAPSHOT*|*-rc*|*-beta*|*-alpha*) \
+		echo "ERROR: $(VERSION) is a pre-release; make release publishes final versions" >&2; exit 1;; esac
+	@test -z "$$(git status --porcelain)" \
+		|| { echo "ERROR: the working tree is dirty; commit or stash first" >&2; exit 1; }
+	@branch=$$(git rev-parse --abbrev-ref HEAD); [ "$$branch" = "$(RELEASE_BRANCH)" ] \
+		|| { echo "ERROR: releases are cut from $(RELEASE_BRANCH), not $$branch" >&2; exit 1; }
+	@git fetch -q origin $(RELEASE_BRANCH) \
+		&& [ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/$(RELEASE_BRANCH))" ] \
+		|| { echo "ERROR: HEAD is not origin/$(RELEASE_BRANCH); pull or push first" >&2; exit 1; }
+	@grep -qE '^## \[$(VERSION_RE)\] - [0-9]{4}-[0-9]{2}-[0-9]{2}$$' CHANGELOG.md \
+		|| { echo "ERROR: CHANGELOG.md has no dated '## [$(VERSION)] - YYYY-MM-DD' section" >&2; exit 1; }
+	@for f in RELEASE_NOTES.md $(SITE_DIR)/docs/release-notes.md; do \
+		grep -qE '^## v$(VERSION_RE) — [0-9]{4}-[0-9]{2}-[0-9]{2}$$' "$$f" \
+			|| { echo "ERROR: $$f has no dated '## v$(VERSION) — YYYY-MM-DD' section" >&2; exit 1; }; \
+	done
+	@prev=$$(awk -v h='## [$(VERSION)]' 'f && /^## \[/ { sub(/^## \[/, ""); sub(/\].*/, ""); print; exit } index($$0, h) == 1 { f = 1 }' CHANGELOG.md); \
+	[ -n "$$prev" ] || { echo "ERROR: CHANGELOG.md has no release section below [$(VERSION)]" >&2; exit 1; }; \
+	git rev-parse -q --verify "refs/tags/$$prev^{commit}" >/dev/null \
+		|| { echo "ERROR: the previous release, $$prev, has no tag for the full changelog links to compare from" >&2; exit 1; }; \
+	missing=$$(for f in $(RELEASE_NOTES_FILES); do grep -qF "compare/$$prev...$(VERSION)" "$$f" || echo "  $$f"; done); \
+	[ -z "$$missing" ] || { printf 'ERROR: no compare/%s...$(VERSION) link, the full changelog, in:\n%s\n' "$$prev" "$$missing" >&2; exit 1; }
+	@tagged=$$(git rev-parse -q --verify "refs/tags/$(VERSION)^{commit}"); \
+	[ -z "$$tagged" ] || [ "$$tagged" = "$$(git rev-parse HEAD)" ] \
+		|| { echo "ERROR: tag $(VERSION) points at another commit" >&2; exit 1; }
+	@docker info >/dev/null 2>&1 \
+		|| { echo "ERROR: Docker isn't running; the tests make release runs need it for their PostgreSQL container" >&2; exit 1; }
+	@runs=$$(gh api "repos/{owner}/{repo}/commits/$$(git rev-parse HEAD)/check-runs" --paginate \
+		--jq '.check_runs[] | "\(.status) \(.conclusion) \(.name)"') \
+		|| { echo "ERROR: could not read HEAD's CI checks from GitHub; is gh logged in?" >&2; exit 1; }; \
+	[ -n "$$runs" ] || { echo "ERROR: no CI checks have run for HEAD" >&2; exit 1; }; \
+	failed=$$(echo "$$runs" | grep -Ev '^completed (success|skipped|neutral) ' | sed 's/^/  /'); \
+	[ -z "$$failed" ] || { printf 'ERROR: CI has not passed for HEAD:\n%s\n' "$$failed" >&2; exit 1; }
+	@wfruns=$$(gh api "repos/{owner}/{repo}/actions/runs?head_sha=$$(git rev-parse HEAD)&per_page=100" \
+		--jq '.workflow_runs[] | "\(.id) \(.path | sub(".*/"; ""))"') \
+		|| { echo "ERROR: could not read HEAD's workflow runs from GitHub; is gh logged in?" >&2; exit 1; }; \
+	jobs=$$(echo "$$wfruns" | while read -r id wf; do \
+			[ -n "$$id" ] || continue; \
+			gh api "repos/{owner}/{repo}/actions/runs/$$id/jobs?per_page=100" \
+				--jq ".jobs[] | \"$$wf/\(.name) \(.conclusion)\"" || exit 1; \
+		done) \
+		|| { echo "ERROR: could not read the jobs of HEAD's workflow runs from GitHub" >&2; exit 1; }; \
+	missing=$$(echo '$(RELEASE_REQUIRED_JOBS)' | tr ';' '\n' | sed 's/^ *//' | while read -r job; do \
+		echo "$$jobs" | grep -qFx "$$job success" || echo "  $$job"; done); \
+	[ -z "$$missing" ] || { printf 'ERROR: required CI jobs have not passed for HEAD:\n%s\n' "$$missing" >&2; exit 1; }
+	@for a in $(MAVEN_ARTIFACTS); do \
+		code=$$(curl -s -o /dev/null -I -w '%{http_code}' "$(MAVEN_CENTRAL_URL)/$$a/$(VERSION)/$$a-$(VERSION).pom"); \
+		case "$$code" in \
+			404) ;; \
+			200) echo "ERROR: $(MAVEN_GROUP):$$a:$(VERSION) is already on Maven Central; bump the version" >&2; exit 1;; \
+			*) echo "ERROR: could not tell whether $(MAVEN_GROUP):$$a:$(VERSION) is on Maven Central (HTTP $$code)" >&2; exit 1;; \
+		esac; \
+	done
+	@echo "Ready to release $(VERSION) from $$(git rev-parse --short HEAD)"
+
+_confirm-release:
+	@echo "About to publish $(VERSION) to Maven Central. A Maven Central release can't be removed."
+	@for a in $(MAVEN_ARTIFACTS); do echo "  $(MAVEN_GROUP):$$a:$(VERSION)"; done
+	@printf 'Continue? [y/N] ' && read ans && [ "$$ans" = "y" ] || { echo "Nothing published."; exit 1; }
+
+# Each step runs only if the one before it passed, so nothing is published until the checkout passes release-check
+# and the build and full test suite (ci-build, what test.yml runs). Once confirmed, it publishes to Maven Central and
+# then pushes the release tag, so the tag never names a version Maven Central lacks. A push to master has already
+# deployed the docs site, release notes included. The GitHub release is printed as the next step. After a partial
+# release, finish with the remaining targets: release-check refuses a version already published.
+release: ## Gate, build, test, publish VERSION to Maven Central (asks first), and push its tag
+	$(MAKE) release-check
+	$(MAKE) ci-build
+	@$(MAKE) --no-print-directory _confirm-release
+	$(MAKE) publish-maven-central
+	$(MAKE) release-tag
+	@echo; \
+	echo "Published $(VERSION) to Maven Central and pushed its tag."; \
+	echo "Next: create the GitHub release (tag $(VERSION), title v$(VERSION)). Its description is RELEASE_NOTES.md's"; \
+	echo "$(VERSION) section, which ends with the Full Changelog link:"; \
+	echo "  make -s release-notes | gh release create $(VERSION) --verify-tag --title v$(VERSION) --notes-file -"
+
+# Tags HEAD as VERSION, as the earlier releases' lightweight tags are, and pushes the tag. make release runs it once
+# Maven Central has the release; the GitHub release then attaches to it. A tag already on HEAD, from a release that
+# stopped partway, is pushed again; one on another commit fails, as release-check does.
+release-tag: _require-version ## Tag HEAD as VERSION and push the tag (make release runs it after publishing)
+	@tagged=$$(git rev-parse -q --verify "refs/tags/$(VERSION)^{commit}"); \
+	if [ -z "$$tagged" ]; then \
+		git tag "$(VERSION)" || exit 1; \
+	elif [ "$$tagged" != "$$(git rev-parse HEAD)" ]; then \
+		echo "ERROR: tag $(VERSION) points at another commit" >&2; exit 1; \
+	fi; \
+	git push --quiet origin "refs/tags/$(VERSION)" \
+		&& echo "Tagged $$(git rev-parse --short HEAD) as $(VERSION) and pushed the tag"
+
+# The GitHub release's description: RELEASE_NOTES.md's VERSION section, from below its heading to the --- that ends
+# it, with blank lines at either end trimmed. It ends with the Full Changelog link, as a release description should.
+release-notes: _require-version ## Print RELEASE_NOTES.md's VERSION section, the GitHub release's description
+	@awk -v h='## v$(VERSION) ' 'index($$0, h) == 1 { f = 1; next } f && (/^---$$/ || /^## /) { exit } f { a[++n] = $$0 } END { s = 1; while (s <= n && a[s] == "") s++; e = n; while (e >= s && a[e] == "") e--; if (e < s) exit 1; for (i = s; i <= e; i++) print a[i] }' RELEASE_NOTES.md \
+		|| { echo "ERROR: RELEASE_NOTES.md has no '## v$(VERSION) — YYYY-MM-DD' section" >&2; exit 1; }
 
 upgrade-wrapper: _require-gradle-version ## Upgrade the Gradle wrapper to the catalog version
 	# Gradle's documented upgrade procedure: the first run rewrites

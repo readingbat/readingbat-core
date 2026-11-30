@@ -28,6 +28,10 @@ dependencies {
   }
   implementation(libs.prometheus.proxy)
 
+  // The SLF4J backend. prometheus-proxy brought it in at runtime until 4.7.0; without it, SLF4J
+  // falls back to its no-op logger and the server logs nothing.
+  runtimeOnly(libs.logback)
+
   implementation(libs.bundles.ktor.client)
   implementation(libs.bundles.ktor.server)
 

@@ -34,8 +34,8 @@ class SharedToJsonTest : StringSpec() {
   init {
     "toJson should serialize PingMessage with type field" {
       val json = PingMessage("hello").toJson()
-      json shouldContain "\"msg\":\"hello\""
-      json shouldContain "\"type\""
+      json shouldContain """"msg":"hello""""
+      json shouldContain """"type""""
     }
 
     "toJson should produce valid JSON that can be round-tripped" {
@@ -47,26 +47,26 @@ class SharedToJsonTest : StringSpec() {
 
     "toJson should serialize ChallengeStats" {
       val json = ChallengeStats("myChallenge", "3 correct").toJson()
-      json shouldContain "\"challengeName\":\"myChallenge\""
-      json shouldContain "\"msg\":\"3 correct\""
+      json shouldContain """"challengeName":"myChallenge""""
+      json shouldContain """"msg":"3 correct""""
     }
 
     "toJson should serialize AdminCommandData" {
       val json = AdminCommandData(AdminCommand.RESET_CACHE, "{}", "log123").toJson()
-      json shouldContain "\"command\""
-      json shouldContain "\"logId\":\"log123\""
+      json shouldContain """"command""""
+      json shouldContain """"logId":"log123""""
     }
 
     "toJson should serialize ChallengeAnswerData" {
       val json = ChallengeAnswerData(PubSubTopic.USER_ANSWERS, "target1", "{}").toJson()
-      json shouldContain "\"pubSubTopic\""
-      json shouldContain "\"target\":\"target1\""
+      json shouldContain """"pubSubTopic""""
+      json shouldContain """"target":"target1""""
     }
 
     "toJson should serialize LogData" {
       val json = LogData("some log text", "logABC").toJson()
-      json shouldContain "\"text\":\"some log text\""
-      json shouldContain "\"logId\":\"logABC\""
+      json shouldContain """"text":"some log text""""
+      json shouldContain """"logId":"logABC""""
     }
 
     "data classes should support equality" {

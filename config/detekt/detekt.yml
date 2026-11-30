@@ -22,6 +22,8 @@ style:
     active: false
   ForbiddenComment:
     active: false
+  StringShouldBeRawString:           # On by default from detekt 2.0.0-alpha.7
+    ignoredCharacters: ['\n']        # A raw string would need a literal line break per \n
 
 performance:
   SpreadOperator:

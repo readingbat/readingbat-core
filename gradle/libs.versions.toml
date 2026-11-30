@@ -1,11 +1,11 @@
 [versions]
 # Toolchain versions
-gradle-wrapper = "9.9.2"
+gradle-wrapper = "9.9.3"
 jvm = "17"
 
 # Plugin versions
 buildconfig = "6.1.2"
-detekt = "2.0.0-alpha.6"
+detekt = "2.0.0-alpha.7"
 kotlin = "2.4.21"
 kotlinter = "5.7.0"
 kover = "0.9.11"
@@ -14,7 +14,7 @@ maven-publish = "0.37.0"
 versions = "0.67.0"
 
 # Library versions
-cloud = "1.31.0"
+cloud = "1.31.1"
 commons = "1.15.0"
 exposed = "1.6.1"
 flexmark = "0.64.8"
@@ -29,17 +29,17 @@ khealth = "3.0.1"
 # common-utils' script-utils-kotlin asks for; lift it once a Kotlin release frees the state.
 kotlin-scripting = { strictly = "2.4.10" }
 kotest = "6.2.7"
-ktor = "3.6.1"
-logback = "1.5.38"
+ktor = "3.6.2"
+logback = "1.6.8"
 logging = "7.0.12"
 playwright = "1.65.1"
-postgres = "42.7.14"
+postgres = "42.7.15"
 prometheus = "1.10.0"
-prometheus-proxy = "4.5.0"
+prometheus-proxy = "4.7.0"
 python = "2.7.4"
 serialization = "1.13.0"
 testcontainers = "2.0.5"
-utils = "5.2.0"
+utils = "5.4.0"
 
 [libraries]
 # Serialization
