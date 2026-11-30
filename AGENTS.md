@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   update); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which
   already checks every module — the unqualified `dependencyUpdates` prints the same report once per project.
 
-Gradle 9.9.2 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
+Gradle 9.9.3 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
 catalog (`gradle/libs.versions.toml`) is the single source of truth for plugin, dependency, **and toolchain** versions —
 the `gradle-wrapper` and `jvm` keys are read by `build.gradle.kts` (via `libs.versions.jvm`) and by the Makefile (the
 `upgrade-wrapper` target derives `GRADLE_VERSION` from the `gradle-wrapper` key in the catalog). The README's version
@@ -79,6 +79,15 @@ one Gradle command as `ORG_GRADLE_PROJECT_*` variables. `_check-gpg-env` and `_c
 fail on a missing entry, naming it but never printing a value. **Do not move the Maven Central credentials into
 `~/.gradle/gradle.properties`**: every Gradle build on the machine is given that file. `publish-local` and
 `publish-local-snapshot` need none of this, because the build signs only when `signingInMemoryKey` is set.
+
+**Releases go through `make release`**, once the version bump and the three release notes (`CHANGELOG.md`,
+`RELEASE_NOTES.md`, the docs site's `release-notes.md`) are merged to `master`. It runs `make release-check`, which
+publishes nothing and fails unless HEAD is a clean checkout of `origin/master` whose release notes have a dated section
+and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, and whose
+version Maven Central doesn't have yet. Then it runs `ci-build`, asks, runs `publish-maven-central`, and pushes the tag
+with `release-tag`; the GitHub release is a printed next step, described by `make -s release-notes`. Renaming a CI job
+that `RELEASE_REQUIRED_JOBS` names breaks every release until the list is updated. After a partial release, finish with
+the remaining targets: `release-check` refuses a version that is already published.
 
 ### Docs Site
 
@@ -225,7 +234,7 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
 
 ### Key Dependencies
 
-- **common-utils** (BOM from `com.github.pambrose`): `respondWith`/`redirectTo` take a `suspend` block as of 2.9.2
+- **common-utils** (`com.pambrose.common-utils` modules, all on the catalog's `utils` version): `respondWith`/`redirectTo` take a `suspend` block as of 2.9.2
 - **`FileSystemSource.file(path)` resolves against `pathPrefix` itself** since common-utils 4.x, so pass paths relative
   to the source root. Prepending `pathPrefix` as well doubles it — which is invisible for a `"./"` root and fatal for
   `"../"` (the Python test content), so a call site can be wrong for months before one language's content breaks.
