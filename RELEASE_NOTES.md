@@ -13,7 +13,7 @@ A dependency release: ReadingBat no longer pulls in the Resend email client, whi
 
 ### Dependencies
 
-Gradle 9.8.2 → 9.9.3 · Ktor 3.6.1 → 3.6.2 · common-utils 5.2.0 → 5.4.0 · Dokka 2.2.0 → 2.3.0 · Exposed 1.6.0 → 1.6.1 · Flyway 13.12.0 → 13.13.0 · prometheus-proxy 4.4.1 → 4.7.0 · kotlinx-serialization 1.12.0 → 1.13.0 · PostgreSQL driver 42.7.14 → 42.7.15 · Cloud SQL socket factory 1.30.2 → 1.31.1 · Kotest 6.2.6 → 6.2.7 · Playwright 1.64.0 → 1.65.1 · detekt alpha.6 → alpha.7 · Resend 4.30.0 → removed · setup-java action 6.1.0 → 6.3.0 · setup-gradle action 6.4.0 → 6.4.1 · zizmor action 0.8.0 → 0.8.1 · zensical 0.0.74 → 0.1.4 · pymdown-extensions 12.3 → 13.1.2
+Gradle 9.8.2 → 9.9.3 · Ktor 3.6.1 → 3.6.2 · common-utils 5.2.0 → 5.4.0 · Dokka 2.2.0 → 2.3.0 · Exposed 1.6.0 → 1.6.1 · Flyway 13.12.0 → 13.13.0 · prometheus-proxy 4.4.1 → 4.7.0 · logback 1.6.8, now declared directly since prometheus-proxy 4.7.0 no longer brings it in · kotlinx-serialization 1.12.0 → 1.13.0 · PostgreSQL driver 42.7.14 → 42.7.15 · Cloud SQL socket factory 1.30.2 → 1.31.1 · Kotest 6.2.6 → 6.2.7 · Playwright 1.64.0 → 1.65.1 · detekt alpha.6 → alpha.7 · Resend 4.30.0 → removed · setup-java action 6.1.0 → 6.3.0 · setup-gradle action 6.4.0 → 6.4.1 · zizmor action 0.8.0 → 0.8.1 · zensical 0.0.74 → 0.1.4 · pymdown-extensions 12.3 → 13.1.2
 
 **Full Changelog**: https://github.com/readingbat/readingbat-core/compare/3.6.1...3.6.2
 

@@ -17,6 +17,7 @@ A dependency release. ReadingBat no longer pulls in the Resend email client, whi
 
 - **`make publish-snapshot` and `make publish-maven-central` read Maven Central's credentials from the macOS keychain**, from the entries `maven-central-username` and `maven-central-password` (account `maven-central`), as they already read the GPG key's passphrase. They pass them to the publishing command alone, so the credentials no longer need to live in `~/.gradle/gradle.properties`, which every Gradle build on the machine is given. A missing entry fails before Gradle starts, naming the entry but never a value. The README's Development Commands section lists the `security` commands that add them
 - `CLAUDE.md` is renamed `AGENTS.md`
+- **`readingbat-core` declares logback itself.** prometheus-proxy 4.7.0 no longer brings in `logback-classic`, which was ReadingBat's only SLF4J backend, so without it SLF4J falls back to its no-op logger and the server logs nothing. `readingbat-core` now depends on `logback-classic` 1.6.8 at runtime scope, the version prometheus-proxy 4.6.0 supplied, and the published POM carries it, so the server and consumers keep the same logging
 - **detekt's `StringShouldBeRawString` rule ignores `\n`.** detekt 2.0.0-alpha.7 turns the rule on by default, and it flags a string with more than two escapes. `config/detekt/detekt.yml` keeps it on but excludes `\n`, because a raw string would need a literal line break for each one. `SharedToJsonTest` now writes its JSON fragments as raw strings
 - Bumped version to 3.6.2
 
@@ -38,6 +39,7 @@ A dependency release. ReadingBat no longer pulls in the Resend email client, whi
 - Exposed 1.6.0 → 1.6.1
 - Flyway 13.12.0 → 13.13.0
 - prometheus-proxy 4.4.1 → 4.7.0
+- logback-classic 1.6.8, now a direct runtime dependency instead of coming through prometheus-proxy
 - kotlinx-serialization 1.12.0 → 1.13.0
 - PostgreSQL driver 42.7.14 → 42.7.15
 - Cloud SQL socket factory 1.30.2 → 1.31.1
