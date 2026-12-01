@@ -198,6 +198,7 @@ sealed class Property(
   object LOGBACK_CONFIG_FILE :
     Property(propertyValue = "logback.configurationFile")
 
+  /** The server process's id, the `agent_id` label on every metric; see `agentLaunchId()`. */
   object AGENT_LAUNCH_ID :
     Property(propertyValue = "$AGENT.launchId")
 
@@ -214,12 +215,6 @@ sealed class Property(
     Property(
       propertyValue = "$READINGBAT.$CONTENT.variableName",
       initFunc = { setPropertyFromConfig(it, "content") },
-    )
-
-  object PROXY_HOSTNAME :
-    Property(
-      propertyValue = "$AGENT.proxy.hostname",
-      initFunc = { setPropertyFromConfig(it, "") },
     )
 
   // These are defaults for env var values
@@ -312,6 +307,10 @@ sealed class Property(
       initFunc = { setProperty(configValue(it, "false").toBoolean().toString()) },
     )
 
+  /**
+   * The old switch for the Prometheus agent, read only to stop startup while it is still on: the
+   * agent is now configured by the `prometheus-proxy.agent` section (see `PrometheusAgent`).
+   */
   object AGENT_ENABLED :
     Property(
       propertyValue = "$AGENT.enabled",
@@ -460,7 +459,6 @@ sealed class Property(
       [
         DSL_FILE_NAME,
         DSL_VARIABLE_NAME,
-        PROXY_HOSTNAME,
         OAUTH_CALLBACK_URL_PREFIX,
         STATIC_URL_PREFIX,
         ANALYTICS_ID,

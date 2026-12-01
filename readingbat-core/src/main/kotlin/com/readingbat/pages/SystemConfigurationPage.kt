@@ -34,7 +34,6 @@ import com.readingbat.dsl.LanguageType.Kotlin
 import com.readingbat.dsl.LanguageType.Python
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.agentLaunchId
-import com.readingbat.dsl.isAgentEnabled
 import com.readingbat.dsl.isContentCachingEnabled
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.dsl.isMultiServerEnabled
@@ -52,6 +51,7 @@ import com.readingbat.server.ws.ChallengeWs.answerWsConnections
 import com.readingbat.server.ws.ChallengeWs.maxAnswerWsConnections
 import io.ktor.server.routing.RoutingContext
 import io.prometheus.Agent
+import io.prometheus.agent.ktor.prometheusProxyAgent
 import kotlinx.html.body
 import kotlinx.html.div
 import kotlinx.html.h2
@@ -246,22 +246,35 @@ internal object SystemConfigurationPage {
               }
             }
 
-            if (isAgentEnabled()) {
-              h3 { +"Prometheus Agent" }
-              div(classes = TwClasses.INDENT_1EM) {
-                table {
-                  tr {
-                    td { +"Agent Id:" }
-                    td { +agentLaunchId() }
+            h3 { +"Prometheus Agent" }
+            div(classes = TwClasses.INDENT_1EM) {
+              // Null while the agent is off: no proxy is set, or it could not start
+              val agent = call.application.prometheusProxyAgent
+              val proxyEndpoint = agent?.proxyEndpoint
+              table {
+                tr {
+                  td { +"Status:" }
+                  td {
+                    +when {
+                      agent == null -> "Off"
+                      proxyEndpoint != null -> "Connected to $proxyEndpoint"
+                      else -> "Connecting"
+                    }
                   }
+                }
+                if (agent != null) {
                   tr {
-                    td { +"Agent Version:" }
-                    td { +Agent::class.versionDesc() }
+                    td { +"Agent Name:" }
+                    td { +agent.agentName }
                   }
-                  tr {
-                    td { +"Proxy Hostname:" }
-                    td { +Property.PROXY_HOSTNAME.getProperty(UNASSIGNED) }
-                  }
+                }
+                tr {
+                  td { +"Agent Version:" }
+                  td { +Agent::class.versionDesc() }
+                }
+                tr {
+                  td { +"Metrics agent_id:" }
+                  td { +agentLaunchId() }
                 }
               }
             }

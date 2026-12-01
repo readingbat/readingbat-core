@@ -37,7 +37,7 @@ fun envVarExamples() {
   val requiredPassword = EnvVar.DBMS_PASSWORD.getRequiredEnv()
 
   // Boolean environment variable with default
-  val agentEnabled = EnvVar.AGENT_ENABLED.getEnv(false)
+  val filterLog = EnvVar.FILTER_LOG.getEnv(true)
 }
 // --8<-- [end:env_var_usage]
 

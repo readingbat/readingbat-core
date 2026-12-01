@@ -240,8 +240,15 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
   `"../"` (the Python test content), so a call site can be wrong for months before one language's content breaks.
 - **Metrics use the Prometheus Java client 1.x** (`io.prometheus.metrics.*`, via common-utils 5 and prometheus-proxy
   4.2+): `labelValues(...)`, not `labels(...)`. Register collectors in `PrometheusRegistry.defaultRegistry`, which is
-  what common-utils' `MetricsService` serves on `:8083/metrics` — anything registered with the old 0.x
-  `CollectorRegistry` compiles and runs but is never scraped.
+  what the embedded agent serves — anything registered with the old 0.x `CollectorRegistry` compiles and runs but is
+  never scraped.
+- **The Prometheus agent is embedded with prometheus-proxy's Ktor plugin** (`PrometheusAgent.kt`). It serves
+  `defaultRegistry` in-process at `prometheus-proxy.agent.path` (`readingbat_metrics` by default), reads the rest of
+  the `prometheus-proxy.agent` section and then `PROMETHEUS_PROXY` / `PROMETHEUS_AGENT_TOKEN`, and stays off without a
+  proxy, which is why tests and dev runs never start it. It starts after `module()` returns, so the `agent_id` label is
+  the server's `serverSessionId`, not the agent's launch id. Do not name a ReadingBat variable `PROXY_HOSTNAME` or
+  `AGENT_TOKEN`: the embedded agent reads the standalone agent's variables too, and they win. The old `agent` section
+  is not translated; `requireNoLegacyAgentSettings` stops startup while `agent.enabled` or `AGENT_ENABLED` is true.
 - **The Kotlin scripting runtime is pinned `strictly` to 2.4.10** (the `kotlin-scripting` catalog version), apart from
   the `kotlin` the project builds with. From 2.4.20 the JSR-223 engine keeps every script state's compiler
   environment (~27 MB) reachable, and the script pools start a new state for every evaluation, so heap grows with

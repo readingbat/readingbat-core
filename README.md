@@ -268,7 +268,10 @@ Required environment variables for production:
 - `SESSION_SECRET` — **required**; signs and encrypts session cookies. Generate with
   `openssl rand -hex 32` and use the **same value across all nodes**. The server will not start
   without it, and rotating it invalidates existing sessions (users are logged out once).
-- `AGENT_ENABLED=true` (for monitoring)
+- `PROMETHEUS_PROXY` — *optional*; the Prometheus proxy the embedded agent connects to, with
+  `PROMETHEUS_AGENT_TOKEN` if the proxy asks for one. The agent stays off without it. The
+  `prometheus-proxy.agent` section of `application.conf` holds the rest of its settings.
+  `AGENT_ENABLED` is retired, and the server will not start while it is `true`.
 - `STATIC_URL_PREFIX` — *optional*; defaults to `/static`, serving images and icons from the jar.
   Set it to a CDN origin to serve them from there instead. The app serves them either way.
 - `JAVA_TOOL_OPTIONS` — *optional but recommended*:

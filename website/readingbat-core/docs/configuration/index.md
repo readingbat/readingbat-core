@@ -84,6 +84,61 @@ dbms {
 }
 ```
 
+### Prometheus Agent
+
+The server embeds the [Prometheus Proxy](https://prometheus-proxy.com) agent with its
+[Ktor plugin](https://prometheus-proxy.com/ktor-plugin/). The agent connects out to a Prometheus
+proxy and serves the server's metrics registry in-process at a proxy path, so Prometheus scrapes the
+proxy and the server opens no metrics port. It starts once the server has started, and only when a
+proxy is set: without one, as on a developer's machine, it stays off and the server runs on.
+
+Its settings are the `prometheus-proxy.agent` section of `application.conf`:
+
+```hocon
+prometheus-proxy.agent {
+  # The proxy, as host or host:port (port 50051 by default). PROMETHEUS_PROXY replaces it.
+  proxy = "metrics.example.com"
+  # Replicas register the same paths, and the proxy joins their results
+  consolidated = true
+  # Where the server's metrics are served; readingbat_metrics unless set
+  path = readingbat_metrics
+  # The agent's own metrics, read in-process; off without a path
+  metrics-proxy-path = readingbat_agent_metrics
+  # How long the server's shutdown waits for the agent's stop; 30s unless set
+  stop-timeout = 8s
+  # Other targets the agent scrapes over HTTP
+  paths = [
+    { path = jmx_metrics, url = "http://localhost:8081/metrics" }
+  ]
+}
+```
+
+The environment replaces the section's connection settings, so secrets stay out of the file:
+
+| Variable | Description | Sensitive |
+|----------|-------------|-----------|
+| `PROMETHEUS_PROXY` | The proxy the agent connects to; the agent stays off without it or `proxy` | No |
+| `PROMETHEUS_AGENT_TOKEN` | The token the agent presents to the proxy | Yes |
+| `PROMETHEUS_PROXY_CERT` | The PEM certificate the proxy's TLS certificate is signed with | No |
+| `PROMETHEUS_PROXY_AUTHORITY` | The name the proxy's certificate was issued to, with `PROMETHEUS_PROXY_CERT` | No |
+
+The agent also reads the standalone agent's own variables, such as `PROXY_HOSTNAME` and
+`AGENT_TOKEN`, which take precedence over the section. The
+[Ktor plugin's page](https://prometheus-proxy.com/ktor-plugin/) lists every
+key.
+
+Every metric carries an `agent_id` label, the server process's id, which tells apart the replicas
+whose series a consolidated path joins.
+
+!!! warning "The old `agent` section is retired"
+    Before the plugin, the server started the agent itself, from the `agent` section, when
+    `agent.enabled` or `AGENT_ENABLED` was true. The plugin reads none of that section, so startup
+    now fails while either is still `true`. Move `agent.proxy.hostname` to `proxy` (or
+    `PROMETHEUS_PROXY`), `agent.consolidated` to `consolidated`, and each `agent.pathConfigs` entry
+    to `paths`. Then remove `agent.enabled` and `AGENT_ENABLED`. The server's own metrics need no
+    `paths` entry: they are served at `path`. Set `path = agent_metrics` to keep a Prometheus job
+    that scrapes the old path.
+
 ## Environment Variables
 
 Environment variables are defined in the `EnvVar` enum. They override HOCON config
@@ -119,7 +174,7 @@ precedence when defined:
 | `IPGEOLOCATION_KEY` | IP geolocation API key; request logging, which records logged-in users only, is off without it | Yes |
 | `STATIC_URL_PREFIX` | URL prefix for static assets (default `/static`) | No |
 | `JAVA_TOOL_OPTIONS` | JVM flags; set `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=<dir>` | No |
-| `AGENT_ENABLED` | Enable Prometheus proxy agent | No |
+| `AGENT_ENABLED` | Retired: startup fails while it is `true`. See [Prometheus Agent](#prometheus-agent) | No |
 | `REDIRECT_HOSTNAME` | Hostname for redirects | No |
 | `OAUTH_CALLBACK_URL_PREFIX` | OAuth callback URL prefix | No |
 

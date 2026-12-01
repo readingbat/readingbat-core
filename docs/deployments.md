@@ -7,7 +7,7 @@ at startup: use `jdbc:postgresql:` and `sslmode`.
 ## Common
 
 ```
-AGENT_ENABLED=true
+PROMETHEUS_PROXY=metrics.readingbat.com
 GITHUB_OAUTH=
 XFORWARDED_ENABLED=true
 FILTER_LOG=true

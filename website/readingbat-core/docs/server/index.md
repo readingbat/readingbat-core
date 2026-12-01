@@ -17,7 +17,7 @@ The `Application.module()` function is the Ktor entry point that initializes all
 2. Initializes the database connection pool (HikariCP)
 3. Loads and evaluates the Content DSL
 4. Registers HTTP routes, WebSocket endpoints, and static resources
-5. Starts the Prometheus metrics agent (if enabled)
+5. Installs the Prometheus agent, which starts once the server has, when a proxy is set
 
 ## Routing Architecture
 
@@ -146,8 +146,10 @@ ReadingBat exports Prometheus metrics including:
 - Request timing summaries
 - JVM heap, GC, thread, and class-loading metrics (e.g., `jvm_memory_used_bytes`)
 
-Metrics use the Prometheus Java client 1.x and are served on `:8083/metrics` by default. All application
-metrics are labeled with the agent launch ID for multi-instance deployments.
+Metrics use the Prometheus Java client 1.x. The embedded Prometheus agent serves them through a
+Prometheus proxy, at the `readingbat_metrics` path unless `prometheus-proxy.agent.path` names another
+(see [Configuration](../configuration/index.md#prometheus-agent)). All application metrics carry an
+`agent_id` label, the server process's id, for multi-instance deployments.
 
 At startup the server also logs whether the JVM will write a heap dump on `OutOfMemoryError`, and
 warns when it will not. Enable dumps with `JAVA_TOOL_OPTIONS` (see
