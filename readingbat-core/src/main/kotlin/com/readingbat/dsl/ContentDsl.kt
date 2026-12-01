@@ -26,7 +26,6 @@ import com.readingbat.common.Constants.UNASSIGNED
 import com.readingbat.common.EnvVar
 import com.readingbat.common.KeyConstants.CONTENT_DSL_KEY
 import com.readingbat.common.KeyConstants.keyOf
-import com.readingbat.common.Property.AGENT_ENABLED
 import com.readingbat.common.Property.AGENT_LAUNCH_ID
 import com.readingbat.common.Property.CONTENT_CACHING_ENABLED
 import com.readingbat.common.Property.DBMS_ENABLED
@@ -129,8 +128,10 @@ internal fun isContentCachingEnabled() =
 
 internal fun isMultiServerEnabled() = MULTI_SERVER_ENABLED.getProperty(false)
 
-internal fun isAgentEnabled() = AGENT_ENABLED.getProperty(false)
-
+/**
+ * The value of the `agent_id` label on every metric: the server process's id, which `module()`
+ * assigns before the metrics are initialized.
+ */
 internal fun agentLaunchId() = AGENT_LAUNCH_ID.getProperty(UNASSIGNED, false)
 
 /**

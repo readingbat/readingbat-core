@@ -37,7 +37,7 @@ class JvmMetricsTest : StringSpec() {
       initTestProperties()
       ReadingBatServer.metrics.init { TestData.readTestContent() }
 
-      // The registry common-utils' MetricsService serves on :8083/metrics. A collector registered
+      // The registry the embedded Prometheus agent serves. A collector registered
       // anywhere else -- such as the old 0.x CollectorRegistry -- is never scraped.
       val exported =
         PrometheusRegistry.defaultRegistry

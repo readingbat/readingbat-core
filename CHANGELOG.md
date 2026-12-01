@@ -4,6 +4,18 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **The Prometheus agent is embedded with prometheus-proxy's Ktor plugin** (`com.pambrose:prometheus-proxy-ktor`), in place of `startAsyncAgent`. The plugin starts the agent once the server has started, stops it as the server stops, and serves the server's metrics registry in-process at a proxy path, `readingbat_metrics` unless `prometheus-proxy.agent.path` names another, so the server no longer needs the agent to scrape its own `:8083/metrics`. Its settings are the `prometheus-proxy.agent` section of `application.conf`, then `PROMETHEUS_PROXY`, `PROMETHEUS_AGENT_TOKEN`, and `PROMETHEUS_PROXY_CERT`; without a proxy the agent stays off. The System Configuration page shows whether it is off, connecting, or connected, and to which proxy
+- **The `agent_id` label on every metric is the server process's id**, not the agent's launch id, since the plugin starts the agent after the metrics are set up. It is still unique per process, so replicas behind a consolidated path stay apart
+- prometheus-proxy 4.7.0 → 4.8.0
+
+### Removed
+
+- **The `agent` section of `application.conf` and `AGENT_ENABLED` no longer configure the agent, and startup fails while `agent.enabled` or `AGENT_ENABLED` is `true`,** naming the replacement, so a deployment cannot lose its metrics without a word. Move `agent.proxy.hostname` to `prometheus-proxy.agent.proxy` (or `PROMETHEUS_PROXY`), `agent.consolidated` to `prometheus-proxy.agent.consolidated`, and each `agent.pathConfigs` entry to `prometheus-proxy.agent.paths`. Set `prometheus-proxy.agent.path = agent_metrics` to keep a Prometheus job that scrapes the old path
+
 ## [3.6.2] - 2026-11-30
 
 A dependency release. ReadingBat no longer pulls in the Resend email client, which takes `org.json:json` and its medium-severity advisory (CVE-2026-59171) off the classpath, for the server and for anything that depends on `readingbat-core`. Gradle and a set of libraries are also bumped. No configuration or upgrade steps are required; this is a drop-in bump from 3.6.1.

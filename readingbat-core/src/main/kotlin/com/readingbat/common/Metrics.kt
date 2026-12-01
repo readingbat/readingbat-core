@@ -37,7 +37,8 @@ import kotlin.time.Duration.Companion.minutes
  *
  * Tracks request counts by language and endpoint, WebSocket connection activity,
  * cache sizes, active user counts, and timing for content loading and challenge parsing.
- * All metrics are labeled with the agent launch ID for multi-server disambiguation.
+ * All metrics carry an `agent_id` label, the server process's id, which tells apart the replicas
+ * whose series a consolidated proxy path joins.
  */
 class Metrics {
   // /reset call count
@@ -193,8 +194,8 @@ class Metrics {
   fun init(contentSource: () -> com.readingbat.dsl.ReadingBatContent) {
     // JVM heap, GC, thread and class-loading collectors. Until these existed the only memory signal
     // this server produced was the OOM itself. Heap that fails to fall back after a GC is the symptom
-    // to watch. Registered in the 1.x PrometheusRegistry because that is the registry common-utils'
-    // MetricsService serves -- anything in the old 0.x CollectorRegistry is never scraped. JvmMetrics
+    // to watch. Registered in the 1.x PrometheusRegistry because that is the registry the embedded
+    // Prometheus agent serves -- anything in the old 0.x CollectorRegistry is never scraped. JvmMetrics
     // guards against double registration internally.
     JvmMetrics.builder().register()
 

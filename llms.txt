@@ -16,7 +16,7 @@ ReadingBat Core is a web application built with Ktor that serves programming cha
 - Kover 0.9.11 for code coverage, uploaded to Codecov from CI (per-area components defined in `codecov.yml`)
 - Detekt 2.0 alpha (`dev.detekt` plugin) for static analysis; Kotlinter for ktlint style
 - common-utils 5.4.0 (shared utility modules from `com.pambrose.common-utils`, all on the catalog's `utils` version)
-- Prometheus Java client 1.x (`io.prometheus.metrics.*`) for application and JVM metrics, served on `:8083/metrics` by default. Record with `labelValues(...)` (the 0.x `labels(...)` is gone) and register collectors in `PrometheusRegistry.defaultRegistry` — that is the registry common-utils' `MetricsService` serves, so a collector in the old 0.x `CollectorRegistry` compiles and runs but is never scraped
+- Prometheus Java client 1.x (`io.prometheus.metrics.*`) for application and JVM metrics, served through a Prometheus proxy by the agent the server embeds with prometheus-proxy's Ktor plugin (`PrometheusAgent.kt`; settings in `prometheus-proxy.agent` and `PROMETHEUS_PROXY`, off without a proxy). Record with `labelValues(...)` (the 0.x `labels(...)` is gone) and register collectors in `PrometheusRegistry.defaultRegistry` — that is the registry the agent serves, so a collector in the old 0.x `CollectorRegistry` compiles and runs but is never scraped
 - Java 17 toolchain
 
 ## Project Structure

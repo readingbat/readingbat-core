@@ -27,6 +27,8 @@ dependencies {
     exclude(group = "com.resend", module = "resend-java")
   }
   implementation(libs.prometheus.proxy)
+  // The agent embedded in the app: started and stopped with it, serving its metrics registry in-process
+  implementation(libs.prometheus.proxy.ktor)
 
   // The SLF4J backend. prometheus-proxy brought it in at runtime until 4.7.0; without it, SLF4J
   // falls back to its no-op logger and the server logs nothing.

@@ -39,12 +39,13 @@ import com.readingbat.common.User.Companion.userExists
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.agentLaunchId
 import com.readingbat.dsl.evalContentDsl
-import com.readingbat.dsl.isAgentEnabled
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.dsl.isProduction
 import com.readingbat.dsl.readContentDsl
 import com.readingbat.server.Installs.installs
 import com.readingbat.server.Locations.locations
+import com.readingbat.server.PrometheusAgent.installPrometheusAgent
+import com.readingbat.server.PrometheusAgent.requireNoLegacyAgentSettings
 import com.readingbat.server.ReadingBatServer.adminUsersRef
 import com.readingbat.server.ReadingBatServer.assignKotlinScriptProperty
 import com.readingbat.server.ReadingBatServer.content
@@ -69,7 +70,6 @@ import io.ktor.server.cio.EngineMain
 import io.ktor.server.engine.CommandLineConfig
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.routing.routing
-import io.prometheus.Agent.Companion.startAsyncAgent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -318,6 +318,9 @@ private fun logHeapDumpConfig() {
 fun Application.module() {
   assignProperties(initProperties().sortedBy { it.propertyName })
 
+  // Before anything connects: a deployment whose old settings would have started the agent stops here
+  requireNoLegacyAgentSettings(legacyAgentEnabled = Property.AGENT_ENABLED.getProperty(false))
+
   // Verify all the script engines loaded
   logger.info { "Loaded script engines: ${ScriptEngineManager().engineFactories.map { it.engineName }}" }
   check(ScriptEngineManager().engineFactories.count() == 3) { "Missing script engines" }
@@ -334,15 +337,13 @@ fun Application.module() {
       createUnknownUser(UNKNOWN_USER_ID)
   }
 
-  if (isAgentEnabled()) {
-    if (Property.PROXY_HOSTNAME.getRequiredProperty().isNotEmpty()) {
-      val configFilename = CONFIG_FILENAME.getRequiredProperty()
-      val agentInfo = startAsyncAgent(configFilename, true)
-      Property.AGENT_LAUNCH_ID.setProperty(agentInfo.launchId)
-    } else {
-      logger.error { "Prometheus agent is enabled but the proxy hostname is not assigned" }
-    }
-  }
+  // Starts once the server has started, when prometheus-proxy.agent or PROMETHEUS_PROXY names a proxy
+  installPrometheusAgent()
+
+  // The agent_id label on every metric: one id per server process, which tells apart the replicas
+  // whose series a consolidated proxy path joins. It was the agent's launch id, but the plugin starts
+  // the agent after this module returns, and the gauges below read the id once, here.
+  Property.AGENT_LAUNCH_ID.setProperty(ReadingBatServer.serverSessionId)
 
   // This is done *after* AGENT_LAUNCH_ID is assigned because metrics depend on it
   metrics.init { content.load() }
