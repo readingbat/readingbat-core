@@ -117,7 +117,7 @@ fun pythonTest() {
       // engine.use {
       engine.run {
         add(KotlinParse.VAR_NAME, correctAnswers)
-        measureTime { eval(script) }
+        eval(script)
       }
       correctAnswers.clear()
       //  }

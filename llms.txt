@@ -6,8 +6,8 @@ ReadingBat Core is a web application built with Ktor that serves programming cha
 
 ## Key Technologies
 
-- Kotlin 2.4.21 (with experimental collection-literal syntax `[...]` enabled via `-Xcollection-literals`), Ktor 3.6.2 (CIO engine), Exposed ORM 1.6.1 with kotlinx-datetime, PostgreSQL through the PostgreSQL JDBC driver (`org.postgresql.Driver`, `jdbc:postgresql:` URLs; pgjdbc-ng's `jdbc:pgsql:` settings are rejected at startup by `DbmsSettings`)
-- Kotlin JSR-223 scripting runtime pinned `strictly` to 2.4.10 (the `kotlin-scripting` catalog version), apart from the Kotlin the project builds with: from 2.4.20 the engine keeps every script state (~27 MB) reachable and the script pools start one per evaluation, so heap grows with every Kotlin evaluation. The strict version is published, so consumers inherit it
+- Kotlin 2.5.0 (with experimental collection-literal syntax `[...]` enabled via `-Xcollection-literals`), Ktor 3.6.2 (CIO engine), Exposed ORM 1.6.1 with kotlinx-datetime, PostgreSQL through the PostgreSQL JDBC driver (`org.postgresql.Driver`, `jdbc:postgresql:` URLs; pgjdbc-ng's `jdbc:pgsql:` settings are rejected at startup by `DbmsSettings`)
+- Kotlin JSR-223 scripting runtime on the same version as `kotlin`. Its 2.4.20 and 2.4.21 engines kept every script state (~27 MB) reachable while the script pools start one per evaluation, so readingbat-core held it at 2.4.10 until 2.5.0 freed the state; check each Kotlin bump for that leak (see AGENTS.md)
 - Kotlinx.html for server-side HTML generation (no templates)
 - Static assets (images, icons, Prism files, tailwind.css) are packaged in the jar and served at `/static`; a CDN is optional via `STATIC_URL_PREFIX`
 - Kotest 6.2.7 for testing, Playwright for E2E tests in Chromium and WebKit (`PlaywrightTabsTest` runs in both because layout bugs can be engine-specific)
@@ -15,7 +15,7 @@ ReadingBat Core is a web application built with Ktor that serves programming cha
 - Gradle 9.9.3 multi-module build with version catalog (libs.versions.toml) as the single source of truth for plugin, dependency, and toolchain (`gradle-wrapper`, `jvm`) versions; parallel project execution and configuration cache enabled
 - Kover 0.9.11 for code coverage, uploaded to Codecov from CI (per-area components defined in `codecov.yml`)
 - Detekt 2.0 alpha (`dev.detekt` plugin) for static analysis; Kotlinter for ktlint style
-- common-utils 5.4.0 (shared utility modules from `com.pambrose.common-utils`, all on the catalog's `utils` version)
+- common-utils 5.5.0 (shared utility modules from `com.pambrose.common-utils`, all on the catalog's `utils` version)
 - Prometheus Java client 1.x (`io.prometheus.metrics.*`) for application and JVM metrics, served through a Prometheus proxy by the agent the server embeds with prometheus-proxy's Ktor plugin (`PrometheusAgent.kt`; settings in `prometheus-proxy.agent` and `PROMETHEUS_PROXY`, off without a proxy). Record with `labelValues(...)` (the 0.x `labels(...)` is gone) and register collectors in `PrometheusRegistry.defaultRegistry` — that is the registry the agent serves, so a collector in the old 0.x `CollectorRegistry` compiles and runs but is never scraped
 - Java 17 toolchain
 

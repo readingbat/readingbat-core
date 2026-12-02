@@ -6,7 +6,7 @@ jvm = "17"
 # Plugin versions
 buildconfig = "6.1.2"
 detekt = "2.0.0-alpha.7"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinter = "5.7.0"
 kover = "0.9.11"
 dokka = "2.3.0"
@@ -23,23 +23,18 @@ github-api = "1.330"
 hikari = "7.1.0"
 java-scriptengine = "2.0.0"
 khealth = "3.0.1"
-# The JSR-223 engine that evaluates Kotlin content and challenges, held back from kotlin: from 2.4.20
-# on, every script state keeps its compiler environment (~27 MB) reachable, and the script pools start
-# a new state for every evaluation. Strict, so the version is published and it overrides the 2.4.21 that
-# common-utils' script-utils-kotlin asks for; lift it once a Kotlin release frees the state.
-kotlin-scripting = { strictly = "2.4.10" }
 kotest = "6.2.7"
 ktor = "3.6.2"
 logback = "1.6.8"
 logging = "7.0.12"
-playwright = "1.65.1"
+playwright = "1.65.2"
 postgres = "42.7.15"
 prometheus = "1.10.0"
 prometheus-proxy = "4.8.0"
-python = "2.7.4"
+python = "2.7.5"
 serialization = "1.13.0"
 testcontainers = "2.0.5"
-utils = "5.4.0"
+utils = "5.5.0"
 
 [libraries]
 # Serialization
@@ -67,7 +62,9 @@ prometheus-jvm-metrics = { module = "io.prometheus:prometheus-metrics-instrument
 # Script Engines
 java-scripting = { module = "ch.obermuhlner:java-scriptengine", version.ref = "java-scriptengine" }
 python-scripting = { module = "org.python:jython-standalone", version.ref = "python" }
-kotlin-scripting = { module = "org.jetbrains.kotlin:kotlin-scripting-jsr223", version.ref = "kotlin-scripting" }
+# The JSR-223 engine that evaluates Kotlin content and challenges. 2.4.20 and 2.4.21 leaked every script state; see
+# AGENTS.md before a Kotlin bump.
+kotlin-scripting = { module = "org.jetbrains.kotlin:kotlin-scripting-jsr223", version.ref = "kotlin" }
 
 # Ktor
 ktor-calllogging = { module = "io.ktor:ktor-server-call-logging", version.ref = "ktor" }

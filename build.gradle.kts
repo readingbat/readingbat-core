@@ -4,6 +4,7 @@ import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.SourcesJar
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
+import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 
@@ -63,6 +64,7 @@ subprojects {
   apply(plugin = versionsLib)
   apply(plugin = koverLib)
 
+  configureCoverage()
   configureKotlin()
   configurePublishing()
   configureTesting()
@@ -189,6 +191,20 @@ fun Project.configureDetekt() {
       checkstyle.required.set(true)
       sarif.required.set(false)
       markdown.required.set(false)
+    }
+  }
+}
+
+fun Project.configureCoverage() {
+  extensions.configure<KoverProjectExtension> {
+    currentProject {
+      instrumentation {
+        // Kover's agent adds a boolean[] field to every class it instruments. The Kotlin compiler that the scripting
+        // runtime embeds builds its token table, from 2.5.0 on, by reading a class's static fields and casting each to
+        // a token type, so an instrumented compiler fails every Kotlin script evaluation in the tests with
+        // ExceptionInInitializerError. Coverage is reported for ReadingBat's own classes only, so none is lost.
+        excludedClasses.add("org.jetbrains.kotlin.*")
+      }
     }
   }
 }
