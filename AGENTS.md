@@ -35,6 +35,12 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   Dependabot (`.github/dependabot.yml`) bumps those SHAs and their tag comments weekly, after a 7-day cooldown.
 - **CodeQL runs as code scanning's default setup** — a repository setting, not a workflow. Do not add a CodeQL
   workflow: GitHub rejects analyses from an advanced setup while default setup is enabled.
+  **It is off until CodeQL supports Kotlin 2.5.** CodeQL's build fails on 2.5.0 ("CodeQL currently supports versions
+  below 2.4.30"), and a failed analysis on `master` would block `make release-check`, so default setup was set to
+  `not-configured` on 2026-12-02. Once a CodeQL release supports 2.5, turn it back on with its old languages:
+  `gh api -X PATCH repos/readingbat/readingbat-core/code-scanning/default-setup -f state=configured -f
+  query_suite=default -f 'languages[]=actions' -f 'languages[]=java-kotlin' -f 'languages[]=python'`, then delete this
+  note.
 
 ### Kotlin Conventions
 
@@ -222,6 +228,10 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
   will not launch on `ubuntu-latest` without libgtk-4, gstreamer and friends, which the test workflow installs via
   `playwright install-deps webkit`. Chromium happens to run without that step, so a new WebKit spec is free locally on
   macOS and fails in CI until those deps are present.
+- **Kover must not instrument the Kotlin compiler.** Its agent adds a `boolean[]` field to every class it instruments,
+  and from 2.5.0 the compiler the scripting runtime embeds builds its token table by casting each static field of a
+  class. An instrumented compiler fails every Kotlin script in the tests with `ExceptionInInitializerError` (`[Z cannot
+  be cast to IElementType`). `configureCoverage()` excludes `org.jetbrains.kotlin.*`; keep that exclusion.
 - **Never measure memory inside a test task.** Kover attaches the IntelliJ coverage agent to every `Test`
   task, and its `ClassFinder` holds a strong reference to every classloader it sees. Script evaluation creates
   a classloader per eval, so heap climbs about 1 MB per Kotlin eval under `./gradlew test` — and not at all in
@@ -249,13 +259,13 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
   the server's `serverSessionId`, not the agent's launch id. Do not name a ReadingBat variable `PROXY_HOSTNAME` or
   `AGENT_TOKEN`: the embedded agent reads the standalone agent's variables too, and they win. The old `agent` section
   is not translated; `requireNoLegacyAgentSettings` stops startup while `agent.enabled` or `AGENT_ENABLED` is true.
-- **The Kotlin scripting runtime is pinned `strictly` to 2.4.10** (the `kotlin-scripting` catalog version), apart from
-  the `kotlin` the project builds with. From 2.4.20 the JSR-223 engine keeps every script state's compiler
-  environment (~27 MB) reachable, and the script pools start a new state for every evaluation, so heap grows with
-  every Kotlin challenge evaluated. Do not move it with a Kotlin bump. Lift it only once a Kotlin release frees the
-  state, and check that against `readingbat-java-content`'s `ContentTests` on a 2 GB heap: on 2.4.21 its Kotlin sweep
-  dies with `OutOfMemoryError`, on 2.4.10 it stays under 600 MB. The strict version is published, so consumers
-  inherit the pin.
+- **Check every Kotlin bump for the scripting leak.** The Kotlin scripting runtime follows `kotlin`. The JSR-223
+  engine in 2.4.20 and 2.4.21 kept every script state's compiler environment (~27 MB) reachable, and the script pools
+  start a new state for every evaluation, so heap grew with every Kotlin challenge evaluated. readingbat-core held the
+  runtime `strictly` at 2.4.10 until 2.5.0 freed the state again. To check a new version, run
+  `readingbat-java-content`'s `ContentTests` on a 2 GB heap with GC logging: on 2.4.21 its Kotlin sweep dies with
+  `OutOfMemoryError`, while 2.4.10 and 2.5.0 level off near 600 MB after GC. 2.5.0's engine is slower, though: the
+  Kotlin sweep takes about 17 s against 2.4.10's 11 s.
 - **A renamed module never shows up as outdated.** Dependabot and `make versions` only look for newer versions of the
   module already named, which is how Testcontainers sat on `org.testcontainers:postgresql` 1.21.4 after 2.x moved
   PostgreSQL support to `org.testcontainers:testcontainers-postgresql`. When a dependency's version stops moving,

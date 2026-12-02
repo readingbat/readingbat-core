@@ -9,12 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The Prometheus agent is embedded with prometheus-proxy's Ktor plugin** (`com.pambrose:prometheus-proxy-ktor`), in place of `startAsyncAgent`. The plugin starts the agent once the server has started, stops it as the server stops, and serves the server's metrics registry in-process at a proxy path, `readingbat_metrics` unless `prometheus-proxy.agent.path` names another, so the server no longer needs the agent to scrape its own `:8083/metrics`. Its settings are the `prometheus-proxy.agent` section of `application.conf`, then `PROMETHEUS_PROXY`, `PROMETHEUS_AGENT_TOKEN`, and `PROMETHEUS_PROXY_CERT`; without a proxy the agent stays off. The System Configuration page shows whether it is off, connecting, or connected, and to which proxy
+- **The Kotlin scripting runtime is no longer pinned to 2.4.10.** It follows Kotlin to 2.5.0, whose JSR-223 engine frees each script state again. On a 2 GB heap, `readingbat-java-content`'s `ContentTests` levels off near 600 MB after GC on 2.5.0, as on 2.4.10, where 2.4.21 runs out of memory partway through the Kotlin sweep. The `strictly 2.4.10` constraint is gone from the published metadata, so a consumer that pinned the runtime itself, as `readingbat-java-content` did, should drop its pin. 2.5.0's engine is slower: the Kotlin sweep takes about 17 s against 11 s on 2.4.10
+- **Kover no longer instruments the Kotlin compiler's classes** (`org.jetbrains.kotlin.*`). Its agent adds a `boolean[]` field to each class it instruments, and Kotlin 2.5.0's compiler, which the scripting runtime embeds, reads its token types from a class's static fields, so every Kotlin script evaluated under `./gradlew test` failed with `ExceptionInInitializerError`. Coverage of ReadingBat's own classes is unchanged
 - **The `agent_id` label on every metric is the server process's id**, not the agent's launch id, since the plugin starts the agent after the metrics are set up. It is still unique per process, so replicas behind a consolidated path stay apart
-- prometheus-proxy 4.7.0 → 4.8.0
 
 ### Removed
 
 - **The `agent` section of `application.conf` and `AGENT_ENABLED` no longer configure the agent, and startup fails while `agent.enabled` or `AGENT_ENABLED` is `true`,** naming the replacement, so a deployment cannot lose its metrics without a word. Move `agent.proxy.hostname` to `prometheus-proxy.agent.proxy` (or `PROMETHEUS_PROXY`), `agent.consolidated` to `prometheus-proxy.agent.consolidated`, and each `agent.pathConfigs` entry to `prometheus-proxy.agent.paths`. Set `prometheus-proxy.agent.path = agent_metrics` to keep a Prometheus job that scrapes the old path
+
+### Dependencies
+
+- Kotlin 2.4.21 → 2.5.0, and the Kotlin scripting runtime 2.4.10 → 2.5.0
+- common-utils 5.4.0 → 5.5.0
+- Jython 2.7.4 → 2.7.5
+- Playwright 1.65.1 → 1.65.2
+- prometheus-proxy 4.7.0 → 4.8.0, and prometheus-proxy-ktor 4.8.0 added
 
 ## [3.6.2] - 2026-11-30
 

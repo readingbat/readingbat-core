@@ -112,10 +112,11 @@ class User {
       measureTime {
         readonlyTx {
           with(UsersTable) {
-            selectAll()
-              .where { userId eq this@User.userId }
-              .map { assignRowVals(it) }
-              .firstOrNull() ?: error("UserId not found: ${this@User.userId}")
+            val row =
+              selectAll()
+                .where { userId eq this@User.userId }
+                .firstOrNull() ?: error("UserId not found: ${this@User.userId}")
+            assignRowVals(row)
           }
         }
       }.also { logger.debug { "Selected user info in $it" } }
