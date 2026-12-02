@@ -35,6 +35,12 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   Dependabot (`.github/dependabot.yml`) bumps those SHAs and their tag comments weekly, after a 7-day cooldown.
 - **CodeQL runs as code scanning's default setup** — a repository setting, not a workflow. Do not add a CodeQL
   workflow: GitHub rejects analyses from an advanced setup while default setup is enabled.
+  **It is off until CodeQL supports Kotlin 2.5.** CodeQL's build fails on 2.5.0 ("CodeQL currently supports versions
+  below 2.4.30"), and a failed analysis on `master` would block `make release-check`, so default setup was set to
+  `not-configured` on 2026-12-02. Once a CodeQL release supports 2.5, turn it back on with its old languages:
+  `gh api -X PATCH repos/readingbat/readingbat-core/code-scanning/default-setup -f state=configured -f
+  query_suite=default -f 'languages[]=actions' -f 'languages[]=java-kotlin' -f 'languages[]=python'`, then delete this
+  note.
 
 ### Kotlin Conventions
 
