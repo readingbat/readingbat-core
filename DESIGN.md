@@ -27,7 +27,7 @@ typography:
     lineHeight: "normal"
   tab:
     fontSize: "166%"
-    fontWeight: 700
+    fontWeight: 400
   headline:
     fontSize: "150%"
     fontWeight: 700
@@ -235,8 +235,9 @@ family, expressed in percentages of the 16px root rather than in absolute pixels
   a link to `/`, with the tagline "code reading practice" trailing it at body size. Notably *not*
   bold — it carries `font-normal` to override the base layer's bold on `h1`–`h4`, because the
   wordmark being the largest and lightest-feeling thing on the page is part of the identity.
-- **Tab** (bold, 166%): the language tabs — Java / Python / Kotlin. Larger than the page's own `h2`,
-  because navigating between languages is the most frequent structural move a student makes.
+- **Tab** (regular, 166%): the language tabs — Java / Python / Kotlin. Larger than the page's own `h2`,
+  because navigating between languages is the most frequent structural move a student makes. The
+  `.h2` class on each tab sets the size only; the base layer's bold applies to `h2` elements, not to it.
 - **Headline** (bold, 150%): the `h2` element — page titles like "About ReadingBat", "ReadingBat
   Help".
 - **Title** (bold, 120%, Chalk Blue): `h3` section headings. Group names, class-summary sections,
@@ -248,8 +249,8 @@ family, expressed in percentages of the 16px root rather than in absolute pixels
 - **Code** (95%): Prism blocks and the CodeMirror playground. Code steps *down* while reading steps
   up, so a code block reads as a quoted artifact rather than as page copy.
 - **Label** (90%): answer input fields.
-- **Micro** (bold, 75–85%): admin buttons and the clear-history control — small, bold, and out of the
-  student's way.
+- **Micro** (75–85%): admin buttons, at 75% bold, and the clear-history control, at 85% regular — small
+  and out of the student's way.
 
 ### Named Rules
 
@@ -394,7 +395,7 @@ border.
 
 ### Inputs / Fields
 
-- **Style:** white face, 1px border, 4px corners. Answer inputs are 240px wide at 90% type with
+- **Style:** white face, 1px Field Border (`#767676`), 4px corners. Answer inputs are 240px wide at 90% type with
   asymmetric padding (7px left, 5px elsewhere) that optically centers the typed value.
 - **Philosophy:** system-native and barely styled. The base layer exists specifically to *restore*
   the native appearance Tailwind's preflight strips — `input[type=text]`, `input[type=password]`,
@@ -430,7 +431,7 @@ data visualization and it uses no chart, no axis, and no legend.
 
 ### Navigation
 
-- **Language tabs:** 166% bold, three-sided folder-tab borders, 25px right / 6px left margins, 40px
+- **Language tabs:** 166% regular weight, three-sided folder-tab borders, 25px right / 6px left margins, 40px
   of horizontal padding inside the link, the strip inset 37px — one tab gap — from the left. Active
   tab is `#selected` — white ground, pushed 1px down over the header rule, which itself runs the
   full viewport width.

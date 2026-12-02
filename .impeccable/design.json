@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T04:40:14Z",
+  "generatedAt": "2026-12-02T23:22:05Z",
   "title": "Design System: ReadingBat",
   "extensions": {
     "colorMeta": {
@@ -295,7 +295,7 @@
       },
       "micro": {
         "displayName": "Micro",
-        "purpose": "Admin buttons and the clear-history control at 75–85% bold. Small and out of the student's way."
+        "purpose": "Admin buttons, at 75% bold, and the clear-history control, at 85% regular. Small and out of the student's way."
       }
     },
     "shadows": [
@@ -357,9 +357,9 @@
       "name": "Answer Input",
       "kind": "input",
       "refersTo": "answer-input",
-      "description": "Where the student types a predicted return value. System-native by intent — the base layer restores the border and white face that Tailwind preflight strips, rather than designing a replacement.",
+      "description": "Where the student types a predicted return value. System-native by intent — the base layer restores the border and white face that Tailwind preflight strips, rather than designing a replacement. Its edge is the Field Border, #767676, at 4.5:1 on white.",
       "html": "<input class=\"ds-input-answer\" type=\"text\" value=\"&quot;hello&quot;\">",
-      "css": ".ds-input-answer { width: 240px; padding: 5px 5px 5px 7px; background-color: #fff; color: #000; font-family: verdana, arial, helvetica, sans-serif; font-size: 90%; border: 1px solid #99A1AF; border-radius: 4px; }"
+      "css": ".ds-input-answer { width: 240px; padding: 5px 5px 5px 7px; background-color: #fff; color: #000; font-family: verdana, arial, helvetica, sans-serif; font-size: 90%; border: 1px solid #767676; border-radius: 4px; }"
     },
     {
       "name": "Feedback Cell",
