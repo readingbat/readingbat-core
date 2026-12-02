@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-07-29T05:35:00Z",
+  "generatedAt": "2026-12-01T04:40:14Z",
   "title": "Design System: ReadingBat",
   "extensions": {
     "colorMeta": {
@@ -349,9 +349,9 @@
       "name": "Clear History Button",
       "kind": "button",
       "refersTo": "button-clear-history",
-      "description": "The one button with a hover state. 85% type, 4px corners, gray-200 on hover.",
+      "description": "Resets a student's answer history. 85% type, 4px corners, a 24px minimum hit area, and gray-200 on hover, one of only two buttons with a hover state (the generic white button is the other).",
       "html": "<button class=\"ds-btn-clear\">Clear History</button>",
-      "css": ".ds-btn-clear { padding: 4px 16px; background-color: #F1F1F1; color: #000; font-family: verdana, arial, helvetica, sans-serif; font-size: 85%; border: 1px solid #D1D5DB; border-radius: 4px; cursor: pointer; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); } .ds-btn-clear:hover { background-color: #E5E7EB; } .ds-btn-clear:active { box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05); transform: translateY(1px); }"
+      "css": ".ds-btn-clear { padding: 4px 16px; background-color: #F1F1F1; color: #000; font-family: verdana, arial, helvetica, sans-serif; font-size: 85%; border: 1px solid #D1D5DB; border-radius: 4px; cursor: pointer; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1); } .ds-btn-clear:hover { background-color: #E5E7EB; } .ds-btn-clear:active { box-shadow: inset 0 2px 4px 0 rgb(0 0 0 / 0.05); transform: translateY(1px); } .ds-btn-clear { min-height: 24px; }"
     },
     {
       "name": "Answer Input",
@@ -381,9 +381,9 @@
       "name": "Language Tabs",
       "kind": "nav",
       "refersTo": null,
-      "description": "The most characterful shape in the system: manila file-folder tabs in three CSS declarations. Three-sided borders with no bottom edge, and the selected tab pushed 1px down over the header's black rule with a white ground so it merges into the page.",
-      "html": "<div class=\"ds-tabs\"><nav><ul><li id=\"ds-tab-selected\"><a href=\"#\">Java</a></li><li><a href=\"#\">Python</a></li><li><a href=\"#\">Kotlin</a></li></ul></nav><div class=\"ds-tabs-rule\"></div></div>",
-      "css": ".ds-tabs { font-family: verdana, arial, helvetica, sans-serif; padding-top: 6px; } .ds-tabs ul { list-style-type: none; padding: 0; margin: 0; } .ds-tabs li { display: inline; font-size: 166%; font-weight: 700; border: 1px solid; border-width: 1px 1px 0 1px; margin: 0 25px 0 6px; } .ds-tabs li a { padding: 0 40px; color: #0000DD; text-decoration: none; } .ds-tabs li#ds-tab-selected { position: relative; top: 1px; background: #fff; } .ds-tabs-rule { border-top: 1px solid #000; }"
+      "description": "The most characterful shape in the system: manila file-folder tabs. Three-sided borders with no bottom edge, set as bottom-aligned inline-blocks so the selected tab's 1px nudge lands exactly on the header's black rule and its white ground covers it. The strip is inset 37px, one tab gap, and the rule beneath it runs the full viewport width.",
+      "html": "<div class=\"ds-tabs\"><nav aria-label=\"Languages\"><ul><li id=\"ds-tab-selected\"><a href=\"#\">Java</a></li> <li><a href=\"#\">Python</a></li> <li><a href=\"#\">Kotlin</a></li></ul></nav></div><div class=\"ds-tabs-rule\"></div>",
+      "css": ".ds-tabs { font-family: verdana, arial, helvetica, sans-serif; padding-top: 6px; } .ds-tabs ul { list-style-type: none; padding: 0 0 0 37px; margin: 0; } .ds-tabs li { display: inline-block; vertical-align: bottom; font-size: 166%; border: 1px solid #000; border-bottom-width: 0; margin: 0 25px 0 6px; } .ds-tabs li a { padding: 0 40px; color: #0000DD; text-decoration: none; } .ds-tabs li a:hover { text-decoration: underline; } .ds-tabs li#ds-tab-selected { position: relative; top: 1px; background: #fff; } .ds-tabs-rule { border-top: 1px solid #000; clear: both; }"
     },
     {
       "name": "Challenge Group Card",
@@ -412,20 +412,20 @@
   ],
   "narrative": {
     "northStar": "The Graded Worksheet",
-    "overview": "ReadingBat looks like paper a teacher handed you. White ground, plain resident type, a column of function calls on the left and a column of blanks on the right, and a mark in green or red once you commit to an answer. Nothing on the page competes with the code, because the code is the only thing a student is there to read. The system's central act — type a prediction, press Check, get marked — is exactly the act of filling in a worksheet and having it graded, and every visual decision in the implementation serves that act or gets out of its way.\n\nThe character is plain and self-effacing, and deliberately so. There is no web font, no gradient, no elevated card, no animation, no accent bar, no illustration in the working surfaces. Structure is carried entirely by 1px hairlines and by white space. Where most systems would reach for a fill, a shadow, or a brand color to separate two regions, this one draws a single line and stops. The restraint is the design, not the absence of one: a student reading `sum(1, 2)` and deciding what it returns is doing the hardest thing on the page, and the interface's job is to have no opinion while they do it.\n\nColor is rationed to the point of ceremony. Six chromatic values exist in the entire working vocabulary, each with exactly one job, and four of them are only ever earned — by answering, by following a link, by looking at a code block. A page with no answers on it is black text on white paper with one blue heading. That scarcity is what makes green and red mean something the instant they appear.",
+    "overview": "ReadingBat looks like paper a teacher handed you. White ground, plain resident type, a column of function calls on the left and a column of blanks on the right, and a mark in green or red once you commit to an answer. Nothing on the page competes with the code, because the code is the only thing a student is there to read. The system's central act — type a prediction, press Check, get marked — is exactly the act of filling in a worksheet and having it graded, and every visual decision in the implementation serves that act or gets out of its way.\n\nThe character is plain and self-effacing, and deliberately so. There is no web font, no gradient, no elevated card, no accent bar, no illustration in the working surfaces. Structure is carried entirely by 1px hairlines and by white space. Where most systems would reach for a fill, a shadow, or a brand color to separate two regions, this one draws a single line and stops. The restraint is the design, not the absence of one: a student reading sum(1, 2) and deciding what it returns is doing the hardest thing on the page, and the interface's job is to have no opinion while they do it.\n\nColor is rationed to the point of ceremony. Six chromatic values exist in the entire working vocabulary, each with exactly one job, and four of them are only ever earned — by answering, by following a link, by looking at a code block. A page with no answers on it is black text on white paper with one blue heading. That scarcity is what makes green and red mean something the instant they appear.",
     "keyCharacteristics": [
       "Resident system type only — Verdana at 16px, no font ever loaded over the network",
       "White paper ground with 1px hairline structure; no fills, no gradients, no elevated surfaces",
       "Six working colors, each with a single job; red and green are earned, not decorative",
       "The 115% / 95% pair: reading steps up, code steps down",
       "Flat by default — a shadow appears only on things you can press",
-      "No transitions anywhere; feedback replaces state instantly",
+      "No transitions; feedback replaces state instantly, and the busy spinner is the only motion",
       "Fixed desktop width, no breakpoints, prose measured at 800px"
     ],
     "rules": [
       {
         "name": "The Marker Red Rule",
-        "body": "Red means an answer is wrong. It has no other job in this system — not error text, not destructive actions, not emphasis, not hover. New surfaces must not spend red on anything a student could mistake for being marked wrong.",
+        "body": "Red means an answer is wrong. Its only other appearance is the darkened text variant on error messages — not destructive actions, not emphasis, and no longer hover (link hover is now an underline). New surfaces must not spend red on anything a student could mistake for being marked wrong.",
         "section": "colors"
       },
       {
@@ -470,7 +470,7 @@
       },
       {
         "name": "The Instant Feedback Rule",
-        "body": "There are no CSS transitions or animations anywhere in the codebase. State changes — a cell turning green, a button depressing, a panel hiding — happen in one frame. The only moving element in the entire system is the spinner shown while answers are being checked.",
+        "body": "State changes — a cell turning green, a button depressing, a panel hiding — happen in one frame, with no transition. The single exception is .rb-spinner, the busy indicator for answer checking, like/dislike, and admin commands; under prefers-reduced-motion it slows to 2.4s rather than stopping, because it is the only signal that work is in flight.",
         "section": "elevation"
       },
       {
@@ -486,18 +486,19 @@
       "Do keep new type sizes as percentages of the 16px root so browser zoom scales the document.",
       "Do reserve the shadow-plus-inset-on-active treatment for things the user can press.",
       "Do let green and red be earned — applied by a state change the user caused, never present on a static page.",
-      "Do restore native form appearance when preflight strips it, rather than designing a replacement control."
+      "Do restore native form appearance when preflight strips it, rather than designing a replacement control.",
+      "Do pair every color-coded state with a word or glyph. Color is a second channel here, never the only one."
     ],
     "donts": [
-      "Don't spend red on anything but a wrong answer. Known debt: a:hover { color: red } currently turns every link red on hover, which collides head-on with this rule. Don't propagate it to new surfaces, and treat it as a fix waiting to happen.",
-      "Don't introduce a second green or a second red. Known debt: the system already carries text-green-500 / text-red-500 for status messages alongside #4EAA3A / #FF0000 for answers, plus dead td.ok / td.no rules using the CSS keywords green and red that no page emits. Consolidate rather than extend.",
-      "Don't load a web font. The type stack is resident and the built Tailwind file is the site-wide CSS payload. (Known debt: the challenge page pulls all of Font Awesome 4.7.0 from cdnjs for a single spinner glyph, and the playground page loads kotlin-playground from unpkg. Prism's per-language CSS is served locally and is fine.)",
-      "Don't add transitions or animations to state changes. Feedback is instantaneous by design; the answer-checking spinner is the only moving element.",
+      "Don't spend red on anything but a wrong answer or an error message. The old a:hover { color: red } collision is resolved — hover is an underline now.",
+      "Don't introduce a third green or a third red. There are exactly two of each — a fill and a text variant — and both live in @theme. The old text-green-500 / text-red-500 message colors and the dead td.ok / td.no rules are gone; route new work through Message.colorClass.",
+      "Don't load a web font or an icon font. The type stack is resident, and the built Tailwind file plus Prism's local per-language CSS are the whole payload. The Font Awesome CDN load is gone, replaced by the .rb-spinner rule. (Remaining: the playground page loads kotlin-playground from unpkg — inherent to that embed.)",
+      "Don't add transitions or animations to state changes. Feedback is instantaneous by design; the busy spinner is the only moving element, and it honors prefers-reduced-motion.",
       "Don't add a colored or filled button. Action buttons are Newsprint Gray; prominence comes from size and position.",
       "Don't style a surface with a shadow. A shadowed panel reads as a giant button in this system.",
-      "Don't write new inline style = strings. Known debt: 72 remain across 12 page files after the Tailwind migration; the direction of travel is toward TwClasses constants, not away.",
-      "Don't underline links to distinguish them, or remove their color. Color is the only link affordance here and the convention is consistent site-wide.",
-      "Don't assume a breakpoint exists. The system defines zero responsive utilities and emits no viewport meta tag; adding a md: variant to one component without a system-wide decision produces a layout that is responsive in exactly one place."
+      "Don't write new inline style = strings. Known debt: ~50 remain across 11 page files, but the static ones are now largely migrated — what is left is mostly genuinely dynamic (display toggles, computed cell colors). The direction of travel is toward TwClasses constants.",
+      "Don't underline links at rest, or remove their color. Color is the resting link affordance and the convention is consistent site-wide; the underline belongs to :hover alone.",
+      "Don't assume a breakpoint exists. The system defines zero responsive utilities and declares a fixed width=1024 viewport — deliberately not width=device-width, which would trade a zoomed-but-coherent phone rendering for horizontal-scroll breakage. Adding a md: variant to one component without a system-wide decision produces a layout responsive in exactly one place."
     ]
   }
 }
