@@ -31,8 +31,8 @@ RELEASE_NOTES_FILES := CHANGELOG.md RELEASE_NOTES.md $(SITE_DIR)/docs/release-no
 # The CI jobs that must have passed for the release commit, as workflow-file/job-name, separated by semicolons since
 # job names can hold spaces. make release itself runs only the build and tests (ci-build), so these are what cover the
 # Linux test run, with its WebKit browser tests, the Tailwind CSS freshness check, and the workflow audit. docs.yml's
-# deploy is here because it builds the docs site from the release commit, release notes included, and a push to master
-# is what publishes the site. CodeQL's default setup has no workflow file, so its analyses count only among the checks
+# deploy is here because a push to master is what publishes the docs site, built from the release commit with its
+# release notes; it runs only after docs.yml's build job succeeds, so its success covers that job too. CodeQL's default setup has no workflow file, so its analyses count only among the checks
 # that must all pass. Renaming one of these jobs, or adding a check a release should wait for, means updating this list.
 RELEASE_REQUIRED_JOBS := test.yml/test;tailwind-css.yml/Generated CSS matches its source;\
 	zizmor.yml/Audit GitHub Actions workflows;docs.yml/deploy

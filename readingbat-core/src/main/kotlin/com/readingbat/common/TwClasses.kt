@@ -61,8 +61,12 @@ internal object TwClasses {
   /** Arrow column: w:2em font-size:115% text-center px-spacing */
   const val ARROW = "w-8 text-[115%] text-center px-2"
 
-  /** User response input: w:15em font-size:90% border rounded */
-  const val USER_RESP = "w-60 text-[90%] border border-gray-400 rounded py-[5px] pr-[5px] pl-[7px]"
+  /**
+   * User response input: w:15em font-size:90% border rounded. The border is the Field Border token
+   * (#767676, 4.5:1 on white), not a gray utility: a utility outranks the base layer's field border,
+   * and gray-400 drew the answer box's edge at 2.6:1, under the 3:1 a control's edge needs.
+   */
+  const val USER_RESP = "w-60 text-[90%] border border-field-border rounded py-[5px] pr-[5px] pl-[7px]"
 
   /**
    * Feedback cell: w:10em border:7px solid white, centered bold label.

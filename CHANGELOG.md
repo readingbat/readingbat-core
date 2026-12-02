@@ -12,6 +12,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The Kotlin scripting runtime is no longer pinned to 2.4.10.** It follows Kotlin to 2.5.0, whose JSR-223 engine frees each script state again. On a 2 GB heap, `readingbat-java-content`'s `ContentTests` levels off near 600 MB after GC on 2.5.0, as on 2.4.10, where 2.4.21 runs out of memory partway through the Kotlin sweep. The `strictly 2.4.10` constraint is gone from the published metadata, so a consumer that pinned the runtime itself, as `readingbat-java-content` did, should drop its pin. 2.5.0's engine is slower: the Kotlin sweep takes about 17 s against 11 s on 2.4.10
 - **Kover no longer instruments the Kotlin compiler's classes** (`org.jetbrains.kotlin.*`). Its agent adds a `boolean[]` field to each class it instruments, and Kotlin 2.5.0's compiler, which the scripting runtime embeds, reads its token types from a class's static fields, so every Kotlin script evaluated under `./gradlew test` failed with `ExceptionInInitializerError`. Coverage of ReadingBat's own classes is unchanged
 - **The `agent_id` label on every metric is the server process's id**, not the agent's launch id, since the plugin starts the agent after the metrics are set up. It is still unique per process, so replicas behind a consolidated path stay apart
+- **The docs workflow builds and deploys in separate jobs.** `docs.yml`'s `build` job makes the site and uploads the `github-pages` artifact, and `deploy` publishes it. Re-running a failed deploy now reuses the artifact the build already uploaded. When one job did both, a re-run uploaded a second artifact and `deploy-pages` failed on "Multiple artifacts named github-pages". The job is still named `deploy`, which `make release-check` requires
+
+### Fixed
+
+- **Answer inputs have a visible edge.** Their `border-gray-400` utility outranked the base layer's Field Border and drew the edge at `#99A1AF`, 2.6:1 on white, under the 3:1 WCAG asks of a control's boundary. They now use the Field Border token, `#767676`, at 4.5:1. `PlaywrightAnswerInputTest` checks every side of every answer input
+- **`DESIGN.md` describes the language tabs and the Micro style as they render.** The tabs are regular weight, not bold, and the clear-history control is 85% regular, not bold; only the admin buttons are bold
 
 ### Removed
 
