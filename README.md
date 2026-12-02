@@ -300,7 +300,8 @@ Required environment variables for production:
 ReadingBat Core includes comprehensive monitoring:
 
 - **Prometheus Metrics**: Application metrics plus JVM heap, GC, thread, and class-loading metrics
-  (Prometheus Java client 1.x), served on `:8083/metrics` by default
+  (Prometheus Java client 1.x), served through a Prometheus proxy by the agent the server embeds, at the
+  `readingbat_metrics` path unless `prometheus-proxy.agent.path` names another
 - **Heap Dumps on OOM**: The server logs at startup whether an `OutOfMemoryError` will write a heap
   dump, and warns when it will not (see `JAVA_TOOL_OPTIONS` above)
 - **Request Tracking**: Detailed request logging and timing for logged-in users (anonymous visitors and bots are not recorded)

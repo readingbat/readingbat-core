@@ -6,6 +6,42 @@ icon: lucide/tag
 
 For the complete, commit-level history see [`CHANGELOG.md`](https://github.com/readingbat/readingbat-core/blob/master/CHANGELOG.md) in the repository.
 
+## v3.7.0 — 2026-12-02
+
+Monitoring and toolchain release. The Prometheus agent runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin, along with the scripting runtime that evaluates the Kotlin challenges, moves to 2.5.0. Answer inputs get an edge with enough contrast to see.
+
+### Upgrade
+
+The agent's settings move to the `prometheus-proxy.agent` section of `application.conf`. The server no longer reads the `agent` section or `AGENT_ENABLED`, and it stops at startup while `agent.enabled` or `AGENT_ENABLED` is `true`, with a message naming the replacement:
+
+- `agent.proxy.hostname` → `prometheus-proxy.agent.proxy`, or `PROMETHEUS_PROXY`
+- `agent.consolidated` → `prometheus-proxy.agent.consolidated`
+- each `agent.pathConfigs` entry → a `prometheus-proxy.agent.paths` entry
+
+Then remove `agent.enabled` and `AGENT_ENABLED`. The server's metrics are served at `readingbat_metrics`; set `prometheus-proxy.agent.path = agent_metrics` to keep a Prometheus job on the old path. [Configuration](configuration/index.md#prometheus-agent) lists every setting. A consumer that pinned the Kotlin scripting runtime to 2.4.10 itself should drop that pin.
+
+### Changed
+
+- **Prometheus agent** — embedded with prometheus-proxy's Ktor plugin in place of `startAsyncAgent`. It starts once the server has started, stops as the server stops, and serves the metrics registry in-process, so the agent no longer scrapes the server's own `:8083/metrics`. Without a proxy it stays off. The System Configuration page shows whether it is off, connecting, or connected.
+- **Kotlin scripting runtime** — follows Kotlin to 2.5.0, no longer pinned to 2.4.10. Kotlin 2.4.20 and 2.4.21 kept every script state reachable; 2.5.0 frees it, and `readingbat-java-content`'s `ContentTests` levels off near 600 MB after GC on a 2 GB heap, as on 2.4.10. 2.5.0's engine is slower: about 17 s against 11 s for that sweep.
+- **`agent_id` metric label** — the server process's id rather than the agent's launch id, still unique per process.
+
+### Fixed
+
+- **Answer inputs** — edged in the Field Border token, `#767676`, at 4.5:1 against white, in place of a `border-gray-400` utility at 2.6:1, under WCAG's 3:1 for a control's boundary. `PlaywrightAnswerInputTest` guards it.
+
+### CI and tooling
+
+- **Kover skips the Kotlin compiler** — its coverage agent's added field broke Kotlin 2.5.0's token table, so every Kotlin script failed under `./gradlew test`.
+- **Docs workflow** — builds and deploys in separate jobs, so re-running a failed deploy reuses the uploaded site.
+- **CodeQL** — off until it supports Kotlin 2.5; `AGENTS.md` has the command that turns it back on.
+
+### Dependencies
+
+Kotlin 2.4.21 → 2.5.0 · Kotlin scripting runtime 2.4.10 → 2.5.0 · common-utils 5.4.0 → 5.5.0 · prometheus-proxy 4.7.0 → 4.8.0 · prometheus-proxy-ktor 4.8.0, new · Jython 2.7.4 → 2.7.5 · Playwright 1.65.1 → 1.65.2
+
+[Full changelog: 3.6.2…3.7.0](https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0)
+
 ## v3.6.2 — 2026-11-30
 
 Dependency release. ReadingBat no longer pulls in the Resend email client, which takes `org.json:json` and its medium-severity advisory (CVE-2026-59171) off the classpath, for the server and for anything that depends on `readingbat-core`. Drop-in bump from 3.6.1.

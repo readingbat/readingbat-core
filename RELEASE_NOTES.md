@@ -1,5 +1,33 @@
 # Release Notes
 
+## v3.7.0 — 2026-12-02
+
+A monitoring and toolchain release. The Prometheus agent now runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin, along with the scripting runtime that evaluates the Kotlin challenges, moves to 2.5.0. Answer inputs also get an edge with enough contrast to see.
+
+**Upgrade step required.** The server no longer reads the `agent` section of `application.conf` or `AGENT_ENABLED`, and **it stops at startup while `agent.enabled` or `AGENT_ENABLED` is `true`**, with a message naming the replacement. Move the settings to the `prometheus-proxy.agent` section:
+
+- `agent.proxy.hostname` → `prometheus-proxy.agent.proxy`, or the `PROMETHEUS_PROXY` environment variable
+- `agent.consolidated` → `prometheus-proxy.agent.consolidated`
+- each `agent.pathConfigs` entry → a `prometheus-proxy.agent.paths` entry (`path`, `url`)
+
+Then remove `agent.enabled` and `AGENT_ENABLED`. `PROMETHEUS_AGENT_TOKEN` and `PROMETHEUS_PROXY_CERT` give the token and the proxy's certificate. The agent stays off without a proxy. The server's metrics are served at `readingbat_metrics` unless `prometheus-proxy.agent.path` names another; set it to `agent_metrics` to keep a Prometheus job that scrapes the old path. A consumer that pinned the Kotlin scripting runtime to 2.4.10 itself should drop that pin, or it stays on 2.4.10.
+
+### Highlights
+
+- **The Prometheus agent runs inside the server.** readingbat-core embeds it with prometheus-proxy's Ktor plugin in place of `startAsyncAgent`. The plugin starts the agent once the server has started, stops it as the server stops, and serves the server's metrics registry in-process, so the agent no longer scrapes the server's own `:8083/metrics`. The agent's own metrics go to `prometheus-proxy.agent.metrics-proxy-path` when it is set. The System Configuration page shows whether the agent is off, connecting, or connected, and to which proxy.
+- **Kotlin 2.5.0, and the scripting runtime follows it.** The JSR-223 engine in Kotlin 2.4.20 and 2.4.21 kept every script state reachable, about 27 MB each, so readingbat-core held the runtime at 2.4.10. 2.5.0 frees the state again. On a 2 GB heap, `readingbat-java-content`'s `ContentTests` levels off near 600 MB after GC on 2.5.0, as on 2.4.10, while 2.4.21 runs out of memory partway through the Kotlin sweep. 2.5.0's engine is slower, though: that sweep takes about 17 s against 11 s.
+- **Answer inputs have a visible edge.** A `border-gray-400` utility drew it at 2.6:1 against white, under the 3:1 that WCAG asks of a control's boundary. It now uses the Field Border token, `#767676`, at 4.5:1, and a browser test guards it.
+- **The `agent_id` label on every metric is the server process's id,** not the agent's launch id, since the plugin starts the agent after the metrics are set up. It is still unique per process, so replicas behind a consolidated path stay apart.
+- **CI and tooling.** Kover no longer instruments the Kotlin compiler, whose 2.5.0 token table broke under the coverage agent's added field. The docs workflow builds and deploys in separate jobs, so re-running a failed deploy works. CodeQL code scanning is off until it supports Kotlin 2.5.
+
+### Dependencies
+
+Kotlin 2.4.21 → 2.5.0 · Kotlin scripting runtime 2.4.10 → 2.5.0 · common-utils 5.4.0 → 5.5.0 · prometheus-proxy 4.7.0 → 4.8.0 · prometheus-proxy-ktor 4.8.0, new · Jython 2.7.4 → 2.7.5 · Playwright 1.65.1 → 1.65.2
+
+**Full Changelog**: https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0
+
+---
+
 ## v3.6.2 — 2026-11-30
 
 A dependency release: ReadingBat no longer pulls in the Resend email client, which takes `org.json:json` and its medium-severity advisory (CVE-2026-59171) off the classpath, for the server and for anything that depends on `readingbat-core`. No configuration or upgrade steps are required; this is a drop-in bump from 3.6.1.

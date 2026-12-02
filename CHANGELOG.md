@@ -4,7 +4,9 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [3.7.0] - 2026-12-02
+
+A monitoring and toolchain release. The Prometheus agent now runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin moves to 2.5.0, with the Kotlin scripting runtime following it now that 2.5.0's engine frees each script state again. **Upgrading needs a settings change:** the agent is configured by the `prometheus-proxy.agent` section of `application.conf` and `PROMETHEUS_PROXY`, and startup fails while `agent.enabled` or `AGENT_ENABLED` is `true` (see Removed). Answer inputs also get an edge with enough contrast to see.
 
 ### Changed
 
@@ -12,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The Kotlin scripting runtime is no longer pinned to 2.4.10.** It follows Kotlin to 2.5.0, whose JSR-223 engine frees each script state again. On a 2 GB heap, `readingbat-java-content`'s `ContentTests` levels off near 600 MB after GC on 2.5.0, as on 2.4.10, where 2.4.21 runs out of memory partway through the Kotlin sweep. The `strictly 2.4.10` constraint is gone from the published metadata, so a consumer that pinned the runtime itself, as `readingbat-java-content` did, should drop its pin. 2.5.0's engine is slower: the Kotlin sweep takes about 17 s against 11 s on 2.4.10
 - **Kover no longer instruments the Kotlin compiler's classes** (`org.jetbrains.kotlin.*`). Its agent adds a `boolean[]` field to each class it instruments, and Kotlin 2.5.0's compiler, which the scripting runtime embeds, reads its token types from a class's static fields, so every Kotlin script evaluated under `./gradlew test` failed with `ExceptionInInitializerError`. Coverage of ReadingBat's own classes is unchanged
 - **The `agent_id` label on every metric is the server process's id**, not the agent's launch id, since the plugin starts the agent after the metrics are set up. It is still unique per process, so replicas behind a consolidated path stay apart
+- **CodeQL code scanning is off until it supports Kotlin 2.5.** Its build fails on 2.5.0 ("CodeQL currently supports versions below 2.4.30"), and a failed analysis on `master` would block `make release-check`, so the repository's default setup is set to `not-configured`. `AGENTS.md` has the command that turns it back on
 - **The docs workflow builds and deploys in separate jobs.** `docs.yml`'s `build` job makes the site and uploads the `github-pages` artifact, and `deploy` publishes it. Re-running a failed deploy now reuses the artifact the build already uploaded. When one job did both, a re-run uploaded a second artifact and `deploy-pages` failed on "Multiple artifacts named github-pages". The job is still named `deploy`, which `make release-check` requires
 
 ### Fixed
@@ -647,7 +650,8 @@ A security-hardening release. A multi-agent security review surfaced 48 confirme
 
 - Initial tracked release
 
-[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.6.2...HEAD
+[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.7.0...HEAD
+[3.7.0]: https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0
 [3.6.2]: https://github.com/readingbat/readingbat-core/compare/3.6.1...3.6.2
 [3.6.1]: https://github.com/readingbat/readingbat-core/compare/3.6.0...3.6.1
 [3.6.0]: https://github.com/readingbat/readingbat-core/compare/3.5.1...3.6.0
