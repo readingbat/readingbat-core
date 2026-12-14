@@ -18,9 +18,11 @@
 package com.readingbat.server
 
 import com.readingbat.server.PrometheusAgent.DEFAULT_METRICS_PATH
+import com.readingbat.server.PrometheusAgent.DEFAULT_STOP_TIMEOUT
 import com.readingbat.server.PrometheusAgent.defaultAgentName
 import com.readingbat.server.PrometheusAgent.installPrometheusAgent
 import com.readingbat.server.PrometheusAgent.requireNoLegacyAgentSettings
+import com.readingbat.server.PrometheusAgent.stopTimeoutUnlessConfigured
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.throwables.shouldThrow
@@ -74,6 +76,15 @@ class PrometheusAgentTest : StringSpec() {
       shouldNotThrowAny { requireNoLegacyAgentSettings(legacyAgentEnabled = false) }
     }
 
+    "the agent's stop waits 5 seconds unless the config file gives a stop timeout" {
+      DEFAULT_STOP_TIMEOUT shouldBe 5.seconds
+      stopTimeoutUnlessConfigured(MapApplicationConfig()) shouldBe DEFAULT_STOP_TIMEOUT
+      // Blank, as an unset ${?VAR} substitution leaves it, the plugin reads it as unset
+      stopTimeoutUnlessConfigured(MapApplicationConfig(STOP_TIMEOUT_KEY to " ")) shouldBe DEFAULT_STOP_TIMEOUT
+      // The file's value is the plugin's to apply, so none is given over it
+      stopTimeoutUnlessConfigured(MapApplicationConfig(STOP_TIMEOUT_KEY to "8s")).shouldBeNull()
+    }
+
     "without a proxy the agent stays off and the server runs on" {
       testApplication {
         environment { config = MapApplicationConfig() }
@@ -108,7 +119,7 @@ class PrometheusAgentTest : StringSpec() {
       }
     }
 
-    "the config file's path and name replace the defaults" {
+    "the config file's path, name, and stop timeout replace the defaults" {
       withTestCounter {
         testApplication {
           environment {
@@ -117,6 +128,7 @@ class PrometheusAgentTest : StringSpec() {
                 "prometheus-proxy.agent.proxy" to "localhost:$AGENT_PORT",
                 "prometheus-proxy.agent.path" to FILE_PATH,
                 "prometheus-proxy.agent.name" to "readingbat-test",
+                STOP_TIMEOUT_KEY to "8s",
               )
           }
           application { installPrometheusAgent() }
@@ -154,6 +166,7 @@ class PrometheusAgentTest : StringSpec() {
   private companion object {
     const val COUNTER_NAME = "prometheus_agent_test_events"
     const val FILE_PATH = "readingbat_file_metrics"
+    const val STOP_TIMEOUT_KEY = "prometheus-proxy.agent.stop-timeout"
 
     // Fixed, below the ephemeral range, where a port taken from ServerSocket(0) and bound again later
     // can go to another connection in between. Nothing else in the tests binds them.

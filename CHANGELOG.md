@@ -4,6 +4,24 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **The Prometheus agent's stop waits at most 5 seconds**, not the Ktor plugin's 30, unless `prometheus-proxy.agent.stop-timeout` gives a time. The plugin stops the agent before the server drains its requests, and Cloud Run kills a container 10 seconds after SIGTERM, so a stop that hung for 30 seconds would cut the drain short. A stop normally takes far less; this only bounds the wait
+
+### Dependencies
+
+- Gradle 9.9.3 → 9.9.4
+- prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.10.0. The plugin now logs a WARN for a `prometheus-proxy.agent` key it doesn't read, naming the nearest one; ReadingBat's keys are all settings
+- common-utils 5.5.0 → 6.0.0, the version prometheus-proxy 4.10.0 is built against. 6.0.0 is not binary compatible with 5.x, so the two move together: prometheus-proxy 4.9.0, built against 5.5.0, fails on 6.0.0 with `NoSuchMethodError`
+- Dokka 2.3.0 → 2.3.1
+- Flyway 13.13.0 → 13.14.0
+- Cloud SQL socket factory 1.31.1 → 1.31.2
+- detekt 2.0.0-alpha.7 → 2.0.0-alpha.8
+- kotlinter 5.7.0 → 5.7.1
+- Website: zensical 0.1.4 → 0.1.6 (zensical-ui 0.0.44 → 0.0.45)
+
 ## [3.7.0] - 2026-12-02
 
 A monitoring and toolchain release. The Prometheus agent now runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin moves to 2.5.0, with the Kotlin scripting runtime following it now that 2.5.0's engine frees each script state again. **Upgrading needs a settings change:** the agent is configured by the `prometheus-proxy.agent` section of `application.conf` and `PROMETHEUS_PROXY`, and startup fails while `agent.enabled` or `AGENT_ENABLED` is `true` (see Removed). Answer inputs also get an edge with enough contrast to see.
