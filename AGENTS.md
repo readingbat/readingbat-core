@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   update); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which
   already checks every module — the unqualified `dependencyUpdates` prints the same report once per project.
 
-Gradle 9.9.3 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
+Gradle 9.9.4 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
 catalog (`gradle/libs.versions.toml`) is the single source of truth for plugin, dependency, **and toolchain** versions —
 the `gradle-wrapper` and `jvm` keys are read by `build.gradle.kts` (via `libs.versions.jvm`) and by the Makefile (the
 `upgrade-wrapper` target derives `GRADLE_VERSION` from the `gradle-wrapper` key in the catalog). The README's version
@@ -259,6 +259,16 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
   the server's `serverSessionId`, not the agent's launch id. Do not name a ReadingBat variable `PROXY_HOSTNAME` or
   `AGENT_TOKEN`: the embedded agent reads the standalone agent's variables too, and they win. The old `agent` section
   is not translated; `requireNoLegacyAgentSettings` stops startup while `agent.enabled` or `AGENT_ENABLED` is true.
+  The agent's stop waits at most 5 s unless `prometheus-proxy.agent.stop-timeout` is set, not the plugin's 30 s:
+  the plugin stops the agent before the server drains its requests, and Cloud Run kills the container 10 s after
+  SIGTERM.
+- **`utils` cannot move past the common-utils prometheus-proxy was built against.** prometheus-proxy depends on
+  common-utils too, and Gradle resolves one version for both, so the catalog's `utils` is also the version the agent
+  runs on. common-utils 6.0.0 is not binary compatible with 5.x: on prometheus-proxy 4.9.0, which was built against
+  5.5.0, the agent and proxy fail with `NoSuchMethodError` on `AdminConfig.<init>`, and `PrometheusAgentTest` fails
+  in `beforeSpec`. Before a major `utils` bump, check the version a prometheus-proxy release requires in its POM
+  (`https://repo1.maven.org/maven2/com/pambrose/prometheus-proxy/<version>/prometheus-proxy-<version>.pom`), and wait
+  for a release built on the new major, as 4.10.0 is for 6.0.0.
 - **Check every Kotlin bump for the scripting leak.** The Kotlin scripting runtime follows `kotlin`. The JSR-223
   engine in 2.4.20 and 2.4.21 kept every script state's compiler environment (~27 MB) reachable, and the script pools
   start a new state for every evaluation, so heap grew with every Kotlin challenge evaluated. readingbat-core held the

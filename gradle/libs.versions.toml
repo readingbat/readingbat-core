@@ -1,24 +1,24 @@
 [versions]
 # Toolchain versions
-gradle-wrapper = "9.9.3"
+gradle-wrapper = "9.9.4"
 jvm = "17"
 
 # Plugin versions
 buildconfig = "6.1.2"
-detekt = "2.0.0-alpha.7"
+detekt = "2.0.0-alpha.8"
 kotlin = "2.5.0"
-kotlinter = "5.7.0"
+kotlinter = "5.7.1"
 kover = "0.9.11"
-dokka = "2.3.0"
+dokka = "2.3.1"
 maven-publish = "0.37.0"
 versions = "0.67.0"
 
 # Library versions
-cloud = "1.31.1"
+cloud = "1.31.2"
 commons = "1.15.0"
 exposed = "1.6.1"
 flexmark = "0.64.8"
-flyway = "13.13.0"
+flyway = "13.14.0"
 github-api = "1.330"
 hikari = "7.1.0"
 java-scriptengine = "2.0.0"
@@ -30,11 +30,11 @@ logging = "7.0.12"
 playwright = "1.65.2"
 postgres = "42.7.15"
 prometheus = "1.10.0"
-prometheus-proxy = "4.8.0"
+prometheus-proxy = "4.10.0"
 python = "2.7.5"
 serialization = "1.13.0"
 testcontainers = "2.0.5"
-utils = "5.5.0"
+utils = "6.0.0"
 
 [libraries]
 # Serialization
