@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The Prometheus agent's stop waits at most 5 seconds**, not the Ktor plugin's 30, unless `prometheus-proxy.agent.stop-timeout` gives a time. The plugin stops the agent before the server drains its requests, and Cloud Run kills a container 10 seconds after SIGTERM, so a stop that hung for 30 seconds would cut the drain short. A stop normally takes far less; this only bounds the wait
+- **The docs workflow builds the site from `website/uv.lock`**, with `uv run --locked` as `make site` does, instead of `pip install zensical`, which took whatever release PyPI served; uv itself is a fixed version checked against setup-uv's bundled checksum. It no longer runs on pushes to `main`, a branch the repo doesn't have, which anyone with write access could have created to run the build
+
+### Removed
+
+- `.codeclimate.yml`, a 2020 checkstyle config for Java files that this Kotlin project hasn't used, along with the repository's Code Climate webhook
 
 ### Dependencies
 
