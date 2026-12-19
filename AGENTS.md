@@ -89,11 +89,47 @@ fail on a missing entry, naming it but never printing a value. **Do not move the
 **Releases go through `make release`**, once the version bump and the three release notes (`CHANGELOG.md`,
 `RELEASE_NOTES.md`, the docs site's `release-notes.md`) are merged to `master`. It runs `make release-check`, which
 publishes nothing and fails unless HEAD is a clean checkout of `origin/master` whose release notes have a dated section
-and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, and whose
-version Maven Central doesn't have yet. Then it runs `ci-build`, asks, runs `publish-maven-central`, and pushes the tag
-with `release-tag`; the GitHub release is a printed next step, described by `make -s release-notes`. Renaming a CI job
-that `RELEASE_REQUIRED_JOBS` names breaks every release until the list is updated. After a partial release, finish with
-the remaining targets: `release-check` refuses a version that is already published.
+and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose
+pull requests since the last release pass `make release-prs` (Signed commits, below), and whose version Maven Central
+doesn't have yet. Then it runs `ci-build`, lists those pull requests again, asks, refusing if HEAD moved after
+`release-check`, runs `publish-maven-central`, and pushes the tag with `release-tag`; the GitHub release is a printed
+next step, described by `make -s release-notes`. Renaming a CI job that `RELEASE_REQUIRED_JOBS` names breaks every
+release until the list is updated. After a partial release, finish with the remaining targets: `release-check` refuses
+a version that is already published.
+
+### Signed commits
+
+**A release takes only pull requests whose commits the maintainer signed**, with the SSH key 1Password holds.
+`make release-prs` lists each pull request merged since the version Maven Central has, and fails unless every commit in
+it is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of `master` into it ("Update branch"), or
+is Dependabot's in a Dependabot pull request, whose changes it summarizes to be read. Each commit on `master` must also
+be a merged pull request's squash or merge commit holding that pull request's changes and nothing else, and the last
+release's tag must point at the same commit here and on GitHub. GitHub signs squash merges and commits made through its
+API with its own key, so "Verified" can't tell the maintainer's commits from a stolen token's, while the 1Password key
+signs nothing until the maintainer approves it. `RELEASE_ACCEPT_PRS="<numbers>"`, given on the command line, accepts a
+pull request's unsigned commits once it has been read, such as a contributor's.
+
+The signing setup lives in `.git/config` and `~/.config/git/allowed_signers`, outside the repo, so no pull request can
+change it:
+
+```bash
+git config gpg.format ssh
+git config user.signingkey "<your SSH public key>"
+git config gpg.ssh.program /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+git config gpg.ssh.allowedSignersFile "~/.config/git/allowed_signers"
+git config commit.gpgsign true
+```
+
+`allowed_signers` holds a line per key: `<email> namespaces="git" <public key>`. **Never commit with `--no-gpg-sign`
+or turn signing off** to get past a signature that fails: 1Password asks to approve each one, so ask the maintainer to
+approve it instead.
+
+**The check runs from HEAD**, so a pull request that also edits `Makefile` or `scripts/release-prs.sh` could switch it
+off, and Gradle runs HEAD's build scripts with the signing key and Maven Central credentials in its environment. Before
+`make release`, read what changed in them since the last release with git, which no pull request can change:
+`git diff <last release>..origin/master -- Makefile scripts '*.gradle.kts' gradle gradle.properties`. Once a release
+holds the script, its copy can run the check instead of HEAD's: `bash <(git show <last release>:scripts/release-prs.sh)
+https://repo1.maven.org/maven2/com/readingbat/readingbat-core/maven-metadata.xml $(git rev-parse origin/master) master`.
 
 ### Docs Site
 
