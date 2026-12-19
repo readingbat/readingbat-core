@@ -193,7 +193,7 @@ with `make release-check`, which fails unless the checkout is clean and matches 
 in place, every CI check has passed for the commit, every pull request merged since the last release has commits
 signed by an allowed key (`make release-prs`; see Signed commits in `AGENTS.md`), and Maven Central doesn't have the
 version yet. It then runs the build and tests, lists those pull requests again, and asks before publishing anything. It publishes `readingbat-core` and `readingbat-kotest` to Maven
-Central, pushes the version's tag, and prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
+Central, pushes the version's signed tag, and prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
 
 ```bash
 make -s release-notes | gh release create <version> --verify-tag --title v<version> --notes-file -

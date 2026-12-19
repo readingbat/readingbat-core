@@ -92,7 +92,7 @@ publishes nothing and fails unless HEAD is a clean checkout of `origin/master` w
 and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose
 pull requests since the last release pass `make release-prs` (Signed commits, below), and whose version Maven Central
 doesn't have yet. Then it runs `ci-build`, lists those pull requests again, asks, refusing if HEAD moved after
-`release-check`, runs `publish-maven-central`, and pushes the tag with `release-tag`; the GitHub release is a printed
+`release-check`, runs `publish-maven-central`, and pushes a signed tag with `release-tag`; the GitHub release is a printed
 next step, described by `make -s release-notes`. Renaming a CI job that `RELEASE_REQUIRED_JOBS` names breaks every
 release until the list is updated. After a partial release, finish with the remaining targets: `release-check` refuses
 a version that is already published.
@@ -103,11 +103,17 @@ a version that is already published.
 `make release-prs` lists each pull request merged since the version Maven Central has, and fails unless every commit in
 it is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of `master` into it ("Update branch"), or
 is Dependabot's in a Dependabot pull request, whose changes it summarizes to be read. Each commit on `master` must also
-be a merged pull request's squash or merge commit holding that pull request's changes and nothing else, and the last
-release's tag must point at the same commit here and on GitHub. GitHub signs squash merges and commits made through its
-API with its own key, so "Verified" can't tell the maintainer's commits from a stolen token's, while the 1Password key
-signs nothing until the maintainer approves it. `RELEASE_ACCEPT_PRS="<numbers>"`, given on the command line, accepts a
-pull request's unsigned commits once it has been read, such as a contributor's.
+be a merged pull request's squash or merge commit holding that pull request's changes and nothing else. GitHub signs
+squash merges and commits made through its API with its own key, so "Verified" can't tell the maintainer's commits from
+a stolen token's, while the 1Password key signs nothing until the maintainer approves it.
+`RELEASE_ACCEPT_PRS="<numbers>"`, given on the command line, accepts a pull request's unsigned commits once it has been
+read, such as a contributor's.
+
+**Release tags are signed too**, since the last release's tag is where the check starts: a tag moved past an
+attacker's commit would leave it out. `make release-tag` makes an annotated tag signed with the same key and verifies
+it before pushing, and `release-check` fails first if git can't sign one. `release-prs` requires the last release's tag
+to carry its own name, to verify against `allowed_signers`, and to point at the same commit here and on GitHub. 3.7.0,
+the last release before signed tags, is the one lightweight tag it accepts.
 
 The signing setup lives in `.git/config` and `~/.config/git/allowed_signers`, outside the repo, so no pull request can
 change it:

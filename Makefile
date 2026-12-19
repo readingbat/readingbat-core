@@ -232,6 +232,9 @@ release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail 
 		|| { echo "ERROR: the working tree is dirty; commit or stash first" >&2; exit 1; }
 	@branch=$$(git rev-parse --abbrev-ref HEAD); [ "$$branch" = "$(RELEASE_BRANCH)" ] \
 		|| { echo "ERROR: releases are cut from $(RELEASE_BRANCH), not $$branch" >&2; exit 1; }
+	@[ "$$(git config --get gpg.format)" = ssh ] && [ -n "$$(git config --get user.signingkey)" ] \
+		|| { echo "ERROR: git can't sign the release tag with an SSH key (gpg.format ssh, user.signingkey);" \
+			"see Signed commits in AGENTS.md" >&2; exit 1; }
 	@git fetch -q origin $(RELEASE_BRANCH) \
 		&& [ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/$(RELEASE_BRANCH))" ] \
 		|| { echo "ERROR: HEAD is not origin/$(RELEASE_BRANCH); pull or push first" >&2; exit 1; }
@@ -323,18 +326,23 @@ release: ## Gate, build, test, publish VERSION to Maven Central (asks first), an
 	echo "$(VERSION) section, which ends with the Full Changelog link:"; \
 	echo "  make -s release-notes | gh release create $(VERSION) --verify-tag --title v$(VERSION) --notes-file -"
 
-# Tags HEAD as VERSION, as the earlier releases' lightweight tags are, and pushes the tag. make release runs it once
-# Maven Central has the release; the GitHub release then attaches to it. A tag already on HEAD, from a release that
-# stopped partway, is pushed again; one on another commit fails, as release-check does.
-release-tag: _require-version ## Tag HEAD as VERSION and push the tag (make release runs it after publishing)
+# Tags HEAD as VERSION with an annotated tag signed with the maintainer's SSH key, which the next release's release-prs
+# verifies (see Signed commits in AGENTS.md), and pushes the tag. 3.7.0 and earlier have lightweight tags. make release
+# runs it once Maven Central has the release; the GitHub release then attaches to it. A tag already on HEAD, from a
+# release that stopped partway, is pushed again once it verifies; one on another commit fails, as release-check does.
+release-tag: _require-version ## Tag HEAD as VERSION with a signed tag and push it (make release runs it after publishing)
 	@tagged=$$(git rev-parse -q --verify "refs/tags/$(VERSION)^{commit}"); \
 	if [ -z "$$tagged" ]; then \
-		git tag "$(VERSION)" || exit 1; \
+		git tag -s "$(VERSION)" -m "Release $(VERSION)" || exit 1; \
 	elif [ "$$tagged" != "$$(git rev-parse HEAD)" ]; then \
 		echo "ERROR: tag $(VERSION) points at another commit" >&2; exit 1; \
 	fi; \
+	git -c gpg.ssh.program=ssh-keygen -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
+		verify-tag "$(VERSION)" >/dev/null 2>&1 \
+		|| { echo "ERROR: tag $(VERSION) isn't signed by a key in gpg.ssh.allowedSignersFile; delete it with" \
+			"git tag -d $(VERSION) and run make release-tag again" >&2; exit 1; }; \
 	git push --quiet origin "refs/tags/$(VERSION)" \
-		&& echo "Tagged $$(git rev-parse --short HEAD) as $(VERSION) and pushed the tag"
+		&& echo "Tagged $$(git rev-parse --short HEAD) as $(VERSION) with a signed tag and pushed it"
 
 # The GitHub release's description: RELEASE_NOTES.md's VERSION section, from below its heading to the --- that ends
 # it, with blank lines at either end trimmed. It ends with the Full Changelog link, as a release description should.

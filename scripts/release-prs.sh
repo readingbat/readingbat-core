@@ -5,7 +5,9 @@
 # Usage: scripts/release-prs.sh <maven-metadata.xml URL> <release commit> <release branch> [accepted pull requests]
 #
 # The last release is the version Maven Central lists as released, since only the maintainer's keychain can publish
-# there, and its tag must point at the same commit here and on GitHub. Each commit on the release branch since then
+# there. Its tag must be an annotated tag of that name signed by an allowed key, as `make release-tag` makes them, and
+# point at the same commit here and on GitHub; 3.7.0, the last release before tags were signed, may be a lightweight
+# one. Each commit on the release branch since then
 # must be the squash or merge commit of a pull request GitHub lists as merged into the release branch, and must hold
 # that pull request's changes and nothing else: merging its parent with the pull request's head gives its tree. Every
 # commit in the pull request, as git counts them from that head, must be one of:
@@ -29,6 +31,8 @@ head=${2:?$usage}
 branch=${3:?$usage}
 accepted=" $(echo "${4:-}" | tr ',' ' ') "
 dependabot="49699333+dependabot[bot]@users.noreply.github.com"
+# The last release tagged before release tags were signed
+last_lightweight_tag=3.7.0
 nl=$'\n'
 
 fail() {
@@ -45,11 +49,26 @@ signers=$(git config --get gpg.ssh.allowedSignersFile) \
 # git reads a leading ~/ in the setting as the home directory
 [ "${signers#\~/}" = "$signers" ] || signers=$HOME/${signers#\~/}
 [ -s "$signers" ] || fail "the allowed signers file, $signers, is missing or empty; see Signed commits in AGENTS.md"
+# git's settings for checking a signature against the allowed signers file. Only an SSH signature counts, so the GPG and
+# X.509 verifiers are off: %G? and verify-tag also accept a good GPG signature by any trusted key in the keyring.
+verify=(-c gpg.ssh.program=ssh-keygen -c "gpg.ssh.allowedSignersFile=$signers" -c gpg.program=false
+  -c gpg.openpgp.program=false -c gpg.x509.program=false)
 
 released=$(curl -fsS "$metadata_url" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
 [ -n "$released" ] || fail "could not read the last release from $metadata_url"
 base=$(git rev-parse -q --verify "refs/tags/$released^{commit}") \
   || fail "the last release, $released, has no tag in this checkout; check which commit GitHub's tag names before fetching it"
+if [ "$(git cat-file -t "refs/tags/$released")" = tag ]; then
+  # The name inside the tag must be the release's, so an older release's signed tag can't stand in for it
+  [ "$(git cat-file tag "refs/tags/$released" | sed -n 's/^tag //p' | head -n 1)" = "$released" ] \
+    || fail "the tag $released holds another release's tag"
+  if ! git cat-file tag "refs/tags/$released" | grep -q '^-----BEGIN SSH SIGNATURE-----' \
+    || ! git "${verify[@]}" verify-tag "refs/tags/$released" >/dev/null 2>&1; then
+    fail "the tag $released isn't signed by a key in $signers"
+  fi
+elif [ "$released" != "$last_lightweight_tag" ]; then
+  fail "the tag $released isn't signed; every release after $last_lightweight_tag signs its tag"
+fi
 # ls-remote lists an annotated tag's commit after the tag, as <tag>^{}, so the last line is the commit either way
 remote=$(git ls-remote origin "refs/tags/$released" "refs/tags/$released^{}" | awk 'END { print $1 }')
 [ "$remote" = "$base" ] \
@@ -57,12 +76,10 @@ remote=$(git ls-remote origin "refs/tags/$released" "refs/tags/$released^{}" | a
 git merge-base --is-ancestor "$base" "$head" \
   || fail "the last release, $released, is not in the history of $(git rev-parse --short "$head")"
 
-# A commit signed by a key in the allowed signers file. Only an SSH signature counts, and git's GPG and X.509 verifiers
-# are switched off for the check, since %G? also reports G for a good GPG signature by any trusted key in the keyring.
+# A commit with an SSH signature by a key in the allowed signers file
 signed() {
   git cat-file commit "$1" | grep -q '^gpgsig -----BEGIN SSH SIGNATURE-----' || return 1
-  [ "$(git -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$signers" -c gpg.program=false \
-    -c gpg.openpgp.program=false -c gpg.x509.program=false log -1 --format=%G? "$1")" = G ]
+  [ "$(git "${verify[@]}" log -1 --format=%G? "$1")" = G ]
 }
 
 # A merge of a commit already on the release branch that adds nothing of its own, as GitHub's "Update branch" makes
