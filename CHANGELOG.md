@@ -15,11 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Gradle 9.9.3 → 9.9.4
 - prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.10.0. The plugin now logs a WARN for a `prometheus-proxy.agent` key it doesn't read, naming the nearest one; ReadingBat's keys are all settings
 - common-utils 5.5.0 → 6.0.0, the version prometheus-proxy 4.10.0 is built against. 6.0.0 is not binary compatible with 5.x, so the two move together: prometheus-proxy 4.9.0, built against 5.5.0, fails on 6.0.0 with `NoSuchMethodError`
+- Ktor 3.6.2 → 3.6.3
+- Exposed 1.6.1 → 1.6.2
 - Dokka 2.3.0 → 2.3.1
-- Flyway 13.13.0 → 13.14.0
-- Cloud SQL socket factory 1.31.1 → 1.31.2
+- Flyway 13.13.0 → 13.15.0
+- logback-classic 1.6.8 → 1.6.10
+- Cloud SQL socket factory 1.31.1 → 1.31.3
+- Kotest 6.2.7 → 6.3.0, Playwright 1.65.2 → 1.66.1
 - detekt 2.0.0-alpha.7 → 2.0.0-alpha.8
-- kotlinter 5.7.0 → 5.7.1
+- kotlinter 5.7.0 → 6.0.0
 - Website: zensical 0.1.4 → 0.1.6 (zensical-ui 0.0.44 → 0.0.45)
 
 ## [3.7.0] - 2026-12-02
