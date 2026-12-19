@@ -49,7 +49,7 @@ signers=$(git config --get gpg.ssh.allowedSignersFile) \
 released=$(curl -fsS "$metadata_url" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
 [ -n "$released" ] || fail "could not read the last release from $metadata_url"
 base=$(git rev-parse -q --verify "refs/tags/$released^{commit}") \
-  || fail "the last release, $released, has no tag in this checkout; run git fetch --tags"
+  || fail "the last release, $released, has no tag in this checkout; check which commit GitHub's tag names before fetching it"
 # ls-remote lists an annotated tag's commit after the tag, as <tag>^{}, so the last line is the commit either way
 remote=$(git ls-remote origin "refs/tags/$released" "refs/tags/$released^{}" | awk 'END { print $1 }')
 [ "$remote" = "$base" ] \
@@ -57,9 +57,12 @@ remote=$(git ls-remote origin "refs/tags/$released" "refs/tags/$released^{}" | a
 git merge-base --is-ancestor "$base" "$head" \
   || fail "the last release, $released, is not in the history of $(git rev-parse --short "$head")"
 
-# A commit signed by a key in the allowed signers file
+# A commit signed by a key in the allowed signers file. Only an SSH signature counts, and git's GPG and X.509 verifiers
+# are switched off for the check, since %G? also reports G for a good GPG signature by any trusted key in the keyring.
 signed() {
-  [ "$(git -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$signers" log -1 --format=%G? "$1")" = G ]
+  git cat-file commit "$1" | grep -q '^gpgsig -----BEGIN SSH SIGNATURE-----' || return 1
+  [ "$(git -c gpg.ssh.program=ssh-keygen -c gpg.ssh.allowedSignersFile="$signers" -c gpg.program=false \
+    -c gpg.openpgp.program=false -c gpg.x509.program=false log -1 --format=%G? "$1")" = G ]
 }
 
 # A merge of a commit already on the release branch that adds nothing of its own, as GitHub's "Update branch" makes
@@ -77,8 +80,11 @@ prs=0
 for c in $(git rev-list --first-parent --reverse "$base..$head"); do
   short=$(git rev-parse --short "$c")
   subject=$(git log -1 --format=%s "$c")
+  # The fields are joined by the unit separator, which, unlike a tab, read never merges, so an empty one can't shift
+  # the rest; an unmerged pull request's merged_at reads "unmerged"
   if ! pr=$(gh api "repos/{owner}/{repo}/commits/$c/pulls" 2>"$errors" --jq "map(select(.merge_commit_sha == \"$c\"))[0]
-      // empty | \"\(.number)\t\(.user.login)\t\(.head.sha)\t\(.base.ref)\t\(.merged_at // \"\")\t\(.title)\""); then
+      // empty | [.number, .user.login, .head.sha, .base.ref, (.merged_at // \"unmerged\"), .title]
+      | map(tostring) | join(\"\u001f\")"); then
     grep -q 'No commit found' "$errors" || {
       cat "$errors" >&2
       fail "could not read the pull request of $short from GitHub; is gh logged in?"
@@ -90,14 +96,14 @@ for c in $(git rev-list --first-parent --reverse "$base..$head"); do
     problems="$problems  $short $subject: no merged pull request made this commit$nl"
     continue
   fi
-  IFS=$'\t' read -r number author pr_head base_ref merged title <<<"$pr"
+  IFS=$'\x1f' read -r number author pr_head base_ref merged title <<<"$pr"
   prs=$((prs + 1))
 
   verdict=signed
   why=""
   read -r _ parent second more <<<"$(git rev-list --parents -n 1 "$c")"
   git fetch -q origin "refs/pull/$number/head" || fail "could not fetch the commits of pull request #$number"
-  if [ -z "$merged" ] || [ "$base_ref" != "$branch" ]; then
+  if [ "$merged" = unmerged ] || [ "$base_ref" != "$branch" ]; then
     verdict=altered
     why="GitHub doesn't list it as merged into $branch"
   elif [ "$(git rev-parse FETCH_HEAD)" != "$pr_head" ]; then
