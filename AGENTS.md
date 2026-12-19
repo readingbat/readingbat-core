@@ -100,7 +100,9 @@ the remaining targets: `release-check` refuses a version that is already publish
 The zensical site lives in `website/readingbat-core/` (`make site` serves it). **Name Markdown extensions in
 `zensical.toml` by `zensical.extensions.*`, never Material's `material.extensions.*`** — zensical remaps the Material
 namespace only in YAML configs, so the TOML path fails with `No module named 'material'`. CI once hid this by also
-installing `mkdocs-material`; it now installs zensical alone, so both builds fail the same way.
+installing `mkdocs-material`; it now runs zensical as `make site` does, with `uv run --locked` from `website/uv.lock`,
+so both builds use the same packages and fail the same way. `docs.yml` pins uv's own version to one that setup-uv has
+a bundled checksum for (`require-checksums`), so when Dependabot bumps setup-uv, that version can move up too.
 
 ## Project Architecture
 
