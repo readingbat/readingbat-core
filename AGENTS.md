@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   update); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which
   already checks every module — the unqualified `dependencyUpdates` prints the same report once per project.
 
-Gradle 9.9.3 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
+Gradle 9.9.4 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
 catalog (`gradle/libs.versions.toml`) is the single source of truth for plugin, dependency, **and toolchain** versions —
 the `gradle-wrapper` and `jvm` keys are read by `build.gradle.kts` (via `libs.versions.jvm`) and by the Makefile (the
 `upgrade-wrapper` target derives `GRADLE_VERSION` from the `gradle-wrapper` key in the catalog). The README's version
@@ -89,11 +89,53 @@ fail on a missing entry, naming it but never printing a value. **Do not move the
 **Releases go through `make release`**, once the version bump and the three release notes (`CHANGELOG.md`,
 `RELEASE_NOTES.md`, the docs site's `release-notes.md`) are merged to `master`. It runs `make release-check`, which
 publishes nothing and fails unless HEAD is a clean checkout of `origin/master` whose release notes have a dated section
-and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, and whose
-version Maven Central doesn't have yet. Then it runs `ci-build`, asks, runs `publish-maven-central`, and pushes the tag
-with `release-tag`; the GitHub release is a printed next step, described by `make -s release-notes`. Renaming a CI job
-that `RELEASE_REQUIRED_JOBS` names breaks every release until the list is updated. After a partial release, finish with
-the remaining targets: `release-check` refuses a version that is already published.
+and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose
+pull requests since the last release pass `make release-prs` (Signed commits, below), and whose version Maven Central
+doesn't have yet. Then it runs `ci-build`, lists those pull requests again, asks, refusing if HEAD moved after
+`release-check`, runs `publish-maven-central`, and pushes a signed tag with `release-tag`; the GitHub release is a printed
+next step, described by `make -s release-notes`. Renaming a CI job that `RELEASE_REQUIRED_JOBS` names breaks every
+release until the list is updated. After a partial release, finish with the remaining targets: `release-check` refuses
+a version that is already published.
+
+### Signed commits
+
+**A release takes only pull requests whose commits the maintainer signed**, with the SSH key 1Password holds.
+`make release-prs` lists each pull request merged since the version Maven Central has, and fails unless every commit in
+it is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of `master` into it ("Update branch"), or
+is Dependabot's in a Dependabot pull request, whose changes it summarizes to be read. Each commit on `master` must also
+be a merged pull request's squash or merge commit holding that pull request's changes and nothing else. GitHub signs
+squash merges and commits made through its API with its own key, so "Verified" can't tell the maintainer's commits from
+a stolen token's, while the 1Password key signs nothing until the maintainer approves it.
+`RELEASE_ACCEPT_PRS="<numbers>"`, given on the command line, accepts a pull request's unsigned commits once it has been
+read, such as a contributor's.
+
+**Release tags are signed too**, since the last release's tag is where the check starts: a tag moved past an
+attacker's commit would leave it out. `make release-tag` makes an annotated tag signed with the same key and verifies
+it before pushing, and `release-check` fails first if git can't sign one. `release-prs` requires the last release's tag
+to carry its own name, to verify against `allowed_signers`, and to point at the same commit here and on GitHub. 3.7.0,
+the last release before signed tags, is the one lightweight tag it accepts.
+
+The signing setup lives in `.git/config` and `~/.config/git/allowed_signers`, outside the repo, so no pull request can
+change it:
+
+```bash
+git config gpg.format ssh
+git config user.signingkey "<your SSH public key>"
+git config gpg.ssh.program /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+git config gpg.ssh.allowedSignersFile "~/.config/git/allowed_signers"
+git config commit.gpgsign true
+```
+
+`allowed_signers` holds a line per key: `<email> namespaces="git" <public key>`. **Never commit with `--no-gpg-sign`
+or turn signing off** to get past a signature that fails: 1Password asks to approve each one, so ask the maintainer to
+approve it instead.
+
+**The check runs from HEAD**, so a pull request that also edits `Makefile` or `scripts/release-prs.sh` could switch it
+off, and Gradle runs HEAD's build scripts with the signing key and Maven Central credentials in its environment. Before
+`make release`, read what changed in them since the last release with git, which no pull request can change:
+`git diff <last release>..origin/master -- Makefile scripts '*.gradle.kts' gradle gradle.properties`. Once a release
+holds the script, its copy can run the check instead of HEAD's: `bash <(git show <last release>:scripts/release-prs.sh)
+https://repo1.maven.org/maven2/com/readingbat/readingbat-core/maven-metadata.xml $(git rev-parse origin/master) master`.
 
 ### Docs Site
 
@@ -259,6 +301,16 @@ The `readingbat-kotest` module provides `TestSupport` with helpers:
   the server's `serverSessionId`, not the agent's launch id. Do not name a ReadingBat variable `PROXY_HOSTNAME` or
   `AGENT_TOKEN`: the embedded agent reads the standalone agent's variables too, and they win. The old `agent` section
   is not translated; `requireNoLegacyAgentSettings` stops startup while `agent.enabled` or `AGENT_ENABLED` is true.
+  The agent's stop waits at most 5 s unless `prometheus-proxy.agent.stop-timeout` is set, not the plugin's 30 s:
+  the plugin stops the agent before the server drains its requests, and Cloud Run kills the container 10 s after
+  SIGTERM.
+- **`utils` cannot move past the common-utils prometheus-proxy was built against.** prometheus-proxy depends on
+  common-utils too, and Gradle resolves one version for both, so the catalog's `utils` is also the version the agent
+  runs on. common-utils 6.0.0 is not binary compatible with 5.x: on prometheus-proxy 4.9.0, which was built against
+  5.5.0, the agent and proxy fail with `NoSuchMethodError` on `AdminConfig.<init>`, and `PrometheusAgentTest` fails
+  in `beforeSpec`. Before a major `utils` bump, check the version a prometheus-proxy release requires in its POM
+  (`https://repo1.maven.org/maven2/com/pambrose/prometheus-proxy/<version>/prometheus-proxy-<version>.pom`), and wait
+  for a release built on the new major, as 4.10.0 is for 6.0.0.
 - **Check every Kotlin bump for the scripting leak.** The Kotlin scripting runtime follows `kotlin`. The JSR-223
   engine in 2.4.20 and 2.4.21 kept every script state's compiler environment (~27 MB) reachable, and the script pools
   start a new state for every evaluation, so heap grew with every Kotlin challenge evaluated. readingbat-core held the

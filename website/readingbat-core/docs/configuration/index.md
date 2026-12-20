@@ -104,8 +104,9 @@ prometheus-proxy.agent {
   path = readingbat_metrics
   # The agent's own metrics, read in-process; off without a path
   metrics-proxy-path = readingbat_agent_metrics
-  # How long the server's shutdown waits for the agent's stop; 30s unless set
-  stop-timeout = 8s
+  # How long the server's shutdown waits for the agent's stop; 5s unless set, so the server
+  # can still drain its requests inside a platform's shutdown window, such as Cloud Run's 10s
+  stop-timeout = 5s
   # Other targets the agent scrapes over HTTP
   paths = [
     { path = jmx_metrics, url = "http://localhost:8081/metrics" }

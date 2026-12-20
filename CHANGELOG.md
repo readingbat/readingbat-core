@@ -4,6 +4,29 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **A release takes only pull requests whose commits the maintainer signed.** The new `make release-prs`, which `make release-check` runs, lists the pull requests merged since the version Maven Central has, and fails unless each of their commits is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of `master` into the pull request, or is Dependabot's, whose changes it summarizes to be read. Each commit on `master` must hold only its pull request's changes. `make release-tag` now makes an annotated tag signed with the same key, and the last release's tag must verify, carry its own name, and match GitHub's; 3.7.0, the last lightweight tag, is the exception. `make release` lists the pull requests again before it asks, and refuses if HEAD moved after `release-check`. `RELEASE_ACCEPT_PRS`, given on the command line, accepts a pull request's unsigned commits by number once it has been read
+- **The Prometheus agent's stop waits at most 5 seconds**, not the Ktor plugin's 30, unless `prometheus-proxy.agent.stop-timeout` gives a time. The plugin stops the agent before the server drains its requests, and Cloud Run kills a container 10 seconds after SIGTERM, so a stop that hung for 30 seconds would cut the drain short. A stop normally takes far less; this only bounds the wait
+
+### Dependencies
+
+- Gradle 9.9.3 → 9.9.4
+- prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.10.0. The plugin now logs a WARN for a `prometheus-proxy.agent` key it doesn't read, naming the nearest one; ReadingBat's keys are all settings
+- common-utils 5.5.0 → 6.0.0, the version prometheus-proxy 4.10.0 is built against. 6.0.0 is not binary compatible with 5.x, so the two move together: prometheus-proxy 4.9.0, built against 5.5.0, fails on 6.0.0 with `NoSuchMethodError`
+- Ktor 3.6.2 → 3.6.3
+- Exposed 1.6.1 → 1.6.2
+- Dokka 2.3.0 → 2.3.1
+- Flyway 13.13.0 → 13.15.0
+- logback-classic 1.6.8 → 1.6.10
+- Cloud SQL socket factory 1.31.1 → 1.31.3
+- Kotest 6.2.7 → 6.3.0, Playwright 1.65.2 → 1.66.1
+- detekt 2.0.0-alpha.7 → 2.0.0-alpha.8
+- kotlinter 5.7.0 → 6.0.0
+- Website: zensical 0.1.4 → 0.1.6 (zensical-ui 0.0.44 → 0.0.45)
+
 ## [3.7.0] - 2026-12-02
 
 A monitoring and toolchain release. The Prometheus agent now runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin moves to 2.5.0, with the Kotlin scripting runtime following it now that 2.5.0's engine frees each script state again. **Upgrading needs a settings change:** the agent is configured by the `prometheus-proxy.agent` section of `application.conf` and `PROMETHEUS_PROXY`, and startup fails while `agent.enabled` or `AGENT_ENABLED` is `true` (see Removed). Answer inputs also get an edge with enough contrast to see.
