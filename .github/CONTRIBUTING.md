@@ -57,7 +57,7 @@ Copy `.env.example` to `.env` and fill in the required values. This file is not 
 
 ## Code Style
 
-- This project uses [ktlint](https://pinterest.github.io/ktlint/) enforced via Kotlinter
+- This project uses [ktlint](https://ktlint.github.io/ktlint/) enforced via Kotlinter
 - Use `StringSpec()` with `init {}` blocks for Kotest tests (not the constructor lambda)
 - Use `@JvmInline value class` for domain-specific types where the codebase already does so
 
