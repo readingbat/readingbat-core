@@ -6,7 +6,7 @@
         depends versions versions-all kdocs check-site upgrade-site upgrade-wrapper \
         clean-docs site \
         publish-local publish-local-snapshot publish-snapshot publish-maven-central \
-        release release-check release-tag release-notes _confirm-release \
+        release release-check release-prs release-tag release-notes _confirm-release \
         _check-gpg-env _check-maven-central-env _require-version _require-gradle-version
 
 VERSION := $(shell sed -n 's/^version=\(.*\)/\1/p' gradle.properties)
@@ -36,6 +36,13 @@ RELEASE_NOTES_FILES := CHANGELOG.md RELEASE_NOTES.md $(SITE_DIR)/docs/release-no
 # that must all pass. Renaming one of these jobs, or adding a check a release should wait for, means updating this list.
 RELEASE_REQUIRED_JOBS := test.yml/test;tailwind-css.yml/Generated CSS matches its source;\
 	zizmor.yml/Audit GitHub Actions workflows;docs.yml/deploy
+# HEAD when make started. `release` passes it on to `_confirm-release`, which publishes nothing if HEAD has moved
+# since release-check vetted it, so the pull requests it lists are the ones published.
+RELEASE_SHA := $(shell git rev-parse HEAD 2>/dev/null)
+# The pull requests a release takes whatever their commits are, by number, such as a contributor's once you have read
+# it, or one merged before you signed your commits. Give them on the command line, never in a file a pull request can
+# change: make release RELEASE_ACCEPT_PRS="159 160". See Signed commits in AGENTS.md.
+RELEASE_ACCEPT_PRS ?=
 
 GPG_ENV = \
 	ORG_GRADLE_PROJECT_signingInMemoryKey="$$(gpg --armor --export-secret-keys "$$GPG_SIGNING_KEY_ID")" \
@@ -215,8 +222,9 @@ publish-maven-central: _require-version _check-gpg-env _check-maven-central-env 
 # network ones (GitHub's CI checks for HEAD, Maven Central). Each of RELEASE_NOTES_FILES needs a dated VERSION section
 # and a compare link from the previous release, the CHANGELOG section below VERSION's, whose tag those links compare
 # from. Every CI check passing isn't enough, since with [skip ci] or a disabled workflow a lone third-party check can
-# be the whole list: each RELEASE_REQUIRED_JOBS job must also have run for HEAD and passed. And Maven Central must
-# answer that each artifact is missing, since an unreachable Maven Central is no sign that VERSION is unpublished.
+# be the whole list: each RELEASE_REQUIRED_JOBS job must also have run for HEAD and passed. Every pull request merged
+# since the last release must pass release-prs. And Maven Central must answer that each artifact is missing, since an
+# unreachable Maven Central is no sign that VERSION is unpublished.
 release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail unless this checkout is fit to publish VERSION
 	@case "$(VERSION)" in *SNAPSHOT*|*-rc*|*-beta*|*-alpha*) \
 		echo "ERROR: $(VERSION) is a pre-release; make release publishes final versions" >&2; exit 1;; esac
@@ -224,6 +232,9 @@ release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail 
 		|| { echo "ERROR: the working tree is dirty; commit or stash first" >&2; exit 1; }
 	@branch=$$(git rev-parse --abbrev-ref HEAD); [ "$$branch" = "$(RELEASE_BRANCH)" ] \
 		|| { echo "ERROR: releases are cut from $(RELEASE_BRANCH), not $$branch" >&2; exit 1; }
+	@[ "$$(git config --get gpg.format)" = ssh ] && [ -n "$$(git config --get user.signingkey)" ] \
+		|| { echo "ERROR: git can't sign the release tag with an SSH key (gpg.format ssh, user.signingkey);" \
+			"see Signed commits in AGENTS.md" >&2; exit 1; }
 	@git fetch -q origin $(RELEASE_BRANCH) \
 		&& [ "$$(git rev-parse HEAD)" = "$$(git rev-parse origin/$(RELEASE_BRANCH))" ] \
 		|| { echo "ERROR: HEAD is not origin/$(RELEASE_BRANCH); pull or push first" >&2; exit 1; }
@@ -262,6 +273,7 @@ release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail 
 	missing=$$(echo '$(RELEASE_REQUIRED_JOBS)' | tr ';' '\n' | sed 's/^ *//' | while read -r job; do \
 		echo "$$jobs" | grep -qFx "$$job success" || echo "  $$job"; done); \
 	[ -z "$$missing" ] || { printf 'ERROR: required CI jobs have not passed for HEAD:\n%s\n' "$$missing" >&2; exit 1; }
+	@$(MAKE) --no-print-directory release-prs
 	@for a in $(MAVEN_ARTIFACTS); do \
 		code=$$(curl -s -o /dev/null -I -w '%{http_code}' "$(MAVEN_CENTRAL_URL)/$$a/$(VERSION)/$$a-$(VERSION).pom"); \
 		case "$$code" in \
@@ -272,20 +284,40 @@ release-check: _require-version _check-gpg-env _check-maven-central-env ## Fail 
 	done
 	@echo "Ready to release $(VERSION) from $$(git rev-parse --short HEAD)"
 
+# The pull requests merged since the last release, the one Maven Central lists, and where each came from: every commit
+# signed by a key in git's gpg.ssh.allowedSignersFile, a GitHub merge of the release branch into it, or Dependabot's,
+# whose changes it summarizes to be read (see Signed commits in AGENTS.md). It fails on any other commit, unless
+# RELEASE_ACCEPT_PRS names its pull request, and on a commit on the release branch that holds more than its pull
+# request's changes. RELEASE_SHA is the commit to release.
+release-prs: ## List the pull requests merged since the last release; fail unless their commits are signed
+	@scripts/release-prs.sh "$(MAVEN_CENTRAL_URL)/$(firstword $(MAVEN_ARTIFACTS))/maven-metadata.xml" \
+		"$(RELEASE_SHA)" "$(RELEASE_BRANCH)" "$(RELEASE_ACCEPT_PRS)"
+
+# `release` passes RELEASE_SHA, the HEAD that release-check vetted and the build and tests ran on. The pull requests
+# that commit holds are listed again here, after ci-build's output, so they are on screen when it asks.
 _confirm-release:
-	@echo "About to publish $(VERSION) to Maven Central. A Maven Central release can't be removed."
+	@[ "$$(git rev-parse HEAD)" = "$(RELEASE_SHA)" ] \
+		|| { echo "ERROR: HEAD moved off $(RELEASE_SHA) during the release; nothing published" >&2; exit 1; }
+	@test -z "$$(git status --porcelain)" \
+		|| { echo "ERROR: the working tree changed during the release; nothing published" >&2; exit 1; }
+	@echo
+	@$(MAKE) --no-print-directory release-prs RELEASE_SHA=$(RELEASE_SHA)
+	@echo
+	@echo "About to publish $(VERSION) to Maven Central from $$(git rev-parse --short HEAD). A Maven Central release can't be removed."
 	@for a in $(MAVEN_ARTIFACTS); do echo "  $(MAVEN_GROUP):$$a:$(VERSION)"; done
-	@printf 'Continue? [y/N] ' && read ans && [ "$$ans" = "y" ] || { echo "Nothing published."; exit 1; }
+	@printf 'Have you read the pull requests above? Continue? [y/N] ' && read ans && [ "$$ans" = "y" ] \
+		|| { echo "Nothing published."; exit 1; }
 
 # Each step runs only if the one before it passed, so nothing is published until the checkout passes release-check
-# and the build and full test suite (ci-build, what test.yml runs). Once confirmed, it publishes to Maven Central and
+# and the build and full test suite (ci-build, what test.yml runs). The confirmation lists the pull requests merged
+# since the last release, and refuses if HEAD moved after release-check. Once confirmed, it publishes to Maven Central and
 # then pushes the release tag, so the tag never names a version Maven Central lacks. A push to master has already
 # deployed the docs site, release notes included. The GitHub release is printed as the next step. After a partial
 # release, finish with the remaining targets: release-check refuses a version already published.
 release: ## Gate, build, test, publish VERSION to Maven Central (asks first), and push its tag
 	$(MAKE) release-check
 	$(MAKE) ci-build
-	@$(MAKE) --no-print-directory _confirm-release
+	@$(MAKE) --no-print-directory _confirm-release RELEASE_SHA=$(RELEASE_SHA)
 	$(MAKE) publish-maven-central
 	$(MAKE) release-tag
 	@echo; \
@@ -294,18 +326,23 @@ release: ## Gate, build, test, publish VERSION to Maven Central (asks first), an
 	echo "$(VERSION) section, which ends with the Full Changelog link:"; \
 	echo "  make -s release-notes | gh release create $(VERSION) --verify-tag --title v$(VERSION) --notes-file -"
 
-# Tags HEAD as VERSION, as the earlier releases' lightweight tags are, and pushes the tag. make release runs it once
-# Maven Central has the release; the GitHub release then attaches to it. A tag already on HEAD, from a release that
-# stopped partway, is pushed again; one on another commit fails, as release-check does.
-release-tag: _require-version ## Tag HEAD as VERSION and push the tag (make release runs it after publishing)
+# Tags HEAD as VERSION with an annotated tag signed with the maintainer's SSH key, which the next release's release-prs
+# verifies (see Signed commits in AGENTS.md), and pushes the tag. 3.7.0 and earlier have lightweight tags. make release
+# runs it once Maven Central has the release; the GitHub release then attaches to it. A tag already on HEAD, from a
+# release that stopped partway, is pushed again once it verifies; one on another commit fails, as release-check does.
+release-tag: _require-version ## Tag HEAD as VERSION with a signed tag and push it (make release runs it after publishing)
 	@tagged=$$(git rev-parse -q --verify "refs/tags/$(VERSION)^{commit}"); \
 	if [ -z "$$tagged" ]; then \
-		git tag "$(VERSION)" || exit 1; \
+		git tag -s "$(VERSION)" -m "Release $(VERSION)" || exit 1; \
 	elif [ "$$tagged" != "$$(git rev-parse HEAD)" ]; then \
 		echo "ERROR: tag $(VERSION) points at another commit" >&2; exit 1; \
 	fi; \
+	git -c gpg.ssh.program=ssh-keygen -c gpg.program=false -c gpg.openpgp.program=false -c gpg.x509.program=false \
+		verify-tag "$(VERSION)" >/dev/null 2>&1 \
+		|| { echo "ERROR: tag $(VERSION) isn't signed by a key in gpg.ssh.allowedSignersFile; delete it with" \
+			"git tag -d $(VERSION) and run make release-tag again" >&2; exit 1; }; \
 	git push --quiet origin "refs/tags/$(VERSION)" \
-		&& echo "Tagged $$(git rev-parse --short HEAD) as $(VERSION) and pushed the tag"
+		&& echo "Tagged $$(git rev-parse --short HEAD) as $(VERSION) with a signed tag and pushed it"
 
 # The GitHub release's description: RELEASE_NOTES.md's VERSION section, from below its heading to the --- that ends
 # it, with blank lines at either end trimmed. It ends with the Full Changelog link, as a release description should.
