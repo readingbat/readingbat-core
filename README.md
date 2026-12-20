@@ -182,6 +182,7 @@ make publish-local-snapshot   # Publish a -SNAPSHOT to the local Maven repositor
 make publish-snapshot         # Publish a signed -SNAPSHOT to Maven Central
 make publish-maven-central    # Publish and release a signed version to Maven Central
 make release-check            # Fail unless this checkout is fit to publish the version (publishes nothing)
+make release-prs              # List the pull requests merged since the last release; fail unless their commits are signed
 make release                  # Gate, build, test, publish to Maven Central (asks first), and push the tag
 ```
 
@@ -189,9 +190,10 @@ To release, merge the version bump in `gradle.properties` along with a dated sec
 `CHANGELOG.md`, `RELEASE_NOTES.md`, and the docs site's `release-notes.md`, each ending with a link that compares the
 previous release with the new one. Then run `make release` from an up-to-date `master` with Docker running. It starts
 with `make release-check`, which fails unless the checkout is clean and matches `origin/master`, the release notes are
-in place, every CI check has passed for the commit, and Maven Central doesn't have the version yet. It then runs the
-build and tests and asks before publishing anything. It publishes `readingbat-core` and `readingbat-kotest` to Maven
-Central, pushes the version's tag, and prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
+in place, every CI check has passed for the commit, every pull request merged since the last release has commits
+signed by an allowed key (`make release-prs`; see Signed commits in `AGENTS.md`), and Maven Central doesn't have the
+version yet. It then runs the build and tests, lists those pull requests again, and asks before publishing anything. It publishes `readingbat-core` and `readingbat-kotest` to Maven
+Central, pushes the version's signed tag, and prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
 
 ```bash
 make -s release-notes | gh release create <version> --verify-tag --title v<version> --notes-file -
