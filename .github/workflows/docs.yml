@@ -3,7 +3,6 @@ on:
   push:
     branches:
       - master
-      - main
 permissions:
   contents: read
 concurrency:
@@ -34,13 +33,18 @@ jobs:
       - name: Generate KDocs
         run: ./gradlew dokkaGenerateHtml
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      # The build runs zensical as `make site` does, with uv, from website/uv.lock, which pins zensical and everything it
+      # needs by version and hash. uv itself is a fixed version, checked against a checksum setup-uv bundles: a version
+      # newer than that list fails, so a setup-uv bump can take uv's version up to the newest one it has a checksum for.
+      # No cache, since the site this builds is published.
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: 3.x
+          version: 0.13.12
+          require-checksums: true
+          enable-cache: false
 
-      - run: pip install zensical
-
-      - run: zensical build --clean
+      - run: uv run --locked zensical build --clean
         working-directory: website/readingbat-core
 
       - name: Copy KDocs into Zensical site
