@@ -26,8 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Dependencies
 
 - Gradle 9.9.3 → 9.9.4
-- prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.10.0. The plugin now logs a WARN for a `prometheus-proxy.agent` key it doesn't read, naming the nearest one; ReadingBat's keys are all settings
-- common-utils 5.5.0 → 6.0.0, the version prometheus-proxy 4.10.0 is built against. 6.0.0 is not binary compatible with 5.x, so the two move together: prometheus-proxy 4.9.0, built against 5.5.0, fails on 6.0.0 with `NoSuchMethodError`
+- prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.11.0. 4.11.0 is a security release: its Netty 4.2.22.Final fixes CVE-2026-147423 and CVE-2026-147407, both rated high, and CVE-2026-147405, and the first is a denial of service in the HTTP/2 code the embedded agent's gRPC connection runs on. The plugin now logs a WARN for a `prometheus-proxy.agent` key it doesn't read, naming the nearest one; ReadingBat's keys are all settings
+- common-utils 5.5.0 → 6.1.0, the version prometheus-proxy 4.11.0 is built against. 6.x is not binary compatible with 5.x, so the two move together: prometheus-proxy 4.9.0, built against 5.5.0, fails on 6.0.0 with `NoSuchMethodError`. 6.1.0 is binary compatible with 6.0.0 for JVM consumers
 - Ktor 3.6.2 → 3.6.3
 - Exposed 1.6.1 → 1.6.2
 - Dokka 2.3.0 → 2.3.1
