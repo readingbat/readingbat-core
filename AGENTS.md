@@ -56,6 +56,9 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
 
 - Aggregated at the root project across `readingbat-core` and `readingbat-kotest`
 - Codecov configuration in `codecov.yml` defines `server` / `dsl` / `pages` / `common` components for per-area visibility
+- **Uploads sign in with OIDC (`use_oidc: true`), not a stored token.** Don't bring back `CODECOV_TOKEN`: `test.yml` runs
+  the branch's own Gradle build before the upload step, so any secret in that job is readable by branch code. The job
+  mints OIDC tokens on every branch, so a cloud role that trusts this repo's tokens must accept only `master`'s
 
 ### Database
 

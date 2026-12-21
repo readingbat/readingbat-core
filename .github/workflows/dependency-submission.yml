@@ -18,7 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The Dependency Submission API requires write access. Nothing in this job runs on a pull request, so the token is
-    # never handed to code from a fork.
+    # never handed to code from a fork. A manual run on any branch but master is skipped: it would run that branch's
+    # Gradle scripts with this token, and they could submit a dependency graph that hides a vulnerable library from
+    # Dependabot alerts.
+    if: github.ref == 'refs/heads/master'
     permissions:
       contents: write
 
