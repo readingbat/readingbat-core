@@ -1,5 +1,26 @@
 # Release Notes
 
+## v3.8.0 — 2026-12-20
+
+A security and release-process release. prometheus-proxy moves to 4.11.0, a security release whose Netty 4.2.22.Final fixes two high-rated advisories, one a denial of service in the HTTP/2 code the embedded agent's gRPC connection runs on, and common-utils moves to 6.1.0 with it. The agent's stop is bounded at 5 seconds, and `forEachChallenge` failures now carry their exceptions.
+
+**Upgrade note.** common-utils 6.x is not binary compatible with 5.x. A project that depends on common-utils itself, as well as on readingbat-core, should move it to 6.1.0: Gradle resolves one version for both, so code compiled against 5.x can fail with `NoSuchMethodError`.
+
+### Highlights
+
+- **prometheus-proxy 4.11.0, a security release.** Its Netty 4.2.22.Final fixes CVE-2026-147423 (high), a denial of service in the HTTP/2 code every gRPC connection runs on, the embedded agent's included, along with CVE-2026-147407 (high) and CVE-2026-147405. common-utils moves to 6.1.0, the version 4.11.0 is built against.
+- **The Prometheus agent's stop waits at most 5 seconds,** not the Ktor plugin's 30, unless `prometheus-proxy.agent.stop-timeout` sets a time. The plugin stops the agent before the server drains its requests, and Cloud Run kills a container 10 seconds after SIGTERM, so a stop that hung for 30 seconds would cut the drain short.
+- **`forEachChallenge` failures carry their exceptions.** The error it throws keeps Kotest's `forAll` summary, with the first failed challenge's exception as its cause and the rest as suppressed exceptions, so a content repo's CI shows where a challenge failed. `forEachFuncInfo` does the same, and both signatures are unchanged.
+- **Releases and CI.** A release takes only pull requests whose commits the maintainer signed (`make release-prs`), and its tag is signed too. Pull requests go to a new `develop` branch, and `make release` fast-forwards `master` to the release, which deploys the docs site. Coverage uploads sign in to Codecov with OIDC instead of a stored token, the docs build from `website/uv.lock`, test stderr shows in the console, and the unused `.codeclimate.yml` is gone.
+
+### Dependencies
+
+prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.11.0 · common-utils 5.5.0 → 6.1.0 · Ktor 3.6.2 → 3.6.3 · Exposed 1.6.1 → 1.6.2 · Flyway 13.13.0 → 13.15.0 · logback-classic 1.6.8 → 1.6.10 · Cloud SQL socket factory 1.31.1 → 1.31.3 · Gradle 9.9.3 → 9.9.4 · Dokka 2.3.0 → 2.3.1 · Kotest 6.2.7 → 6.3.0 · Playwright 1.65.2 → 1.66.1 · detekt 2.0.0-alpha.7 → 2.0.0-alpha.8 · kotlinter 5.7.0 → 6.0.0
+
+**Full Changelog**: https://github.com/readingbat/readingbat-core/compare/3.7.0...3.8.0
+
+---
+
 ## v3.7.0 — 2026-12-02
 
 A monitoring and toolchain release. The Prometheus agent now runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin, along with the scripting runtime that evaluates the Kotlin challenges, moves to 2.5.0. Answer inputs also get an edge with enough contrast to see.

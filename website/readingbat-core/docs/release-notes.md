@@ -6,6 +6,41 @@ icon: lucide/tag
 
 For the complete, commit-level history see [`CHANGELOG.md`](https://github.com/readingbat/readingbat-core/blob/master/CHANGELOG.md) in the repository.
 
+## v3.8.0 — 2026-12-20
+
+Security and release-process release. prometheus-proxy moves to 4.11.0, whose Netty 4.2.22.Final fixes two high-rated advisories, and common-utils moves to 6.1.0 with it. The agent's stop is bounded at 5 seconds, and `forEachChallenge` failures carry their exceptions.
+
+### Upgrade
+
+common-utils 6.x is not binary compatible with 5.x. A project that depends on common-utils itself, as well as on readingbat-core, should move it to 6.1.0: Gradle resolves one version for both, so code compiled against 5.x can fail with `NoSuchMethodError`.
+
+### Security
+
+- **prometheus-proxy 4.11.0** — its Netty 4.2.22.Final fixes CVE-2026-147423 (high), a denial of service in the HTTP/2 code the embedded agent's gRPC connection runs on, along with CVE-2026-147407 (high) and CVE-2026-147405.
+
+### Changed
+
+- **Prometheus agent stop** — waits at most 5 seconds, not the Ktor plugin's 30, unless `prometheus-proxy.agent.stop-timeout` sets a time, so the server's drain fits in the 10 seconds Cloud Run allows after SIGTERM. [Configuration](configuration/index.md#prometheus-agent)
+
+### Fixed
+
+- **`forEachChallenge`** — the error it throws has the first failed challenge's exception as its cause and the rest as suppressed exceptions, so a content repo's CI shows where a challenge failed. `forEachFuncInfo` does the same. [Testing](testing/index.md#iterating-over-content)
+
+### CI and tooling
+
+- **Signed releases** — a release takes only pull requests whose commits the maintainer signed, and its tag is signed too.
+- **`develop` branch** — pull requests go to `develop`, and `make release` fast-forwards `master` to the release, which deploys this site.
+- **Codecov** — uploads sign in with GitHub's OIDC token instead of a stored one.
+- **Docs workflow** — builds the site from `website/uv.lock`.
+- **Test stderr** — shows in the console.
+- **`.codeclimate.yml`** — removed; the project hasn't used it.
+
+### Dependencies
+
+prometheus-proxy and prometheus-proxy-ktor 4.8.0 → 4.11.0 · common-utils 5.5.0 → 6.1.0 · Ktor 3.6.2 → 3.6.3 · Exposed 1.6.1 → 1.6.2 · Flyway 13.13.0 → 13.15.0 · logback-classic 1.6.8 → 1.6.10 · Cloud SQL socket factory 1.31.1 → 1.31.3 · Gradle 9.9.3 → 9.9.4 · Dokka 2.3.0 → 2.3.1 · Kotest 6.2.7 → 6.3.0 · Playwright 1.65.2 → 1.66.1 · detekt 2.0.0-alpha.7 → 2.0.0-alpha.8 · kotlinter 5.7.0 → 6.0.0
+
+[Full changelog: 3.7.0…3.8.0](https://github.com/readingbat/readingbat-core/compare/3.7.0...3.8.0)
+
 ## v3.7.0 — 2026-12-02
 
 Monitoring and toolchain release. The Prometheus agent runs inside the server through prometheus-proxy's Ktor plugin, and Kotlin, along with the scripting runtime that evaluates the Kotlin challenges, moves to 2.5.0. Answer inputs get an edge with enough contrast to see.
