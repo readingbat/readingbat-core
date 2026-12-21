@@ -12,6 +12,12 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # id-token lets the Codecov step sign in with a short-lived OIDC token for this run. A stored upload token would sit
+    # in this job's secrets, where the branch's own Gradle build, which runs first, could read it. This job mints OIDC
+    # tokens on every branch and same-repo pull request, so a cloud role that trusts them must accept only master's.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,10 +54,12 @@ jobs:
       - name: Build and test
         run: ./gradlew build koverXmlReport
 
+      # A pull request from a fork gets no OIDC token, and the action uploads its coverage without one, as Codecov
+      # accepts for public repos.
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          use_oidc: true
           files: build/reports/kover/report.xml
           fail_ci_if_error: false
           verbose: true
