@@ -2,9 +2,9 @@ name: Tailwind CSS
 
 on:
   push:
-    branches: [ master, dev-* ]
+    branches: [ develop, master ]
   pull_request:
-    branches: [ master ]
+    branches: [ develop, master ]
 
 permissions:
   contents: read
@@ -35,8 +35,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      # Saves the cache on develop and master only; test.yml says why.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
 
       # Invoke the Gradle task rather than the CLI directly, so the input paths and the
       # --minify flag stay defined in exactly one place (readingbat-core/build.gradle.kts).

@@ -63,7 +63,8 @@ Copy `.env.example` to `.env` and fill in the required values. This file is not 
 
 ## Pull Requests
 
-- Open PRs against the `master` branch
+- Branch from `develop` and open PRs against it (`gh pr create --base develop`); `master` holds the last release, and
+  only a `hotfix/` branch's PR goes there (see Branches and Hotfixes in `AGENTS.md`)
 - Fill out the PR template
 - Keep PRs focused on a single concern
 - Ensure CI passes before requesting review

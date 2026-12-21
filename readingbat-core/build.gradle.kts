@@ -112,6 +112,14 @@ tasks.register<Exec>("tailwindBuildFull") {
   )
 }
 
+// BranchWorkflowTest and ReleasePrsTest read the workflows, dependabot.yml, the Makefile, and scripts/ from the root,
+// so a change to them reruns the tests instead of restoring them from the cache.
+tasks.test {
+  inputs.dir(rootProject.file(".github")).withPropertyName("githubConfig").withPathSensitivity(PathSensitivity.RELATIVE)
+  inputs.file(rootProject.file("Makefile")).withPropertyName("makefile").withPathSensitivity(PathSensitivity.NONE)
+  inputs.dir(rootProject.file("scripts")).withPropertyName("scripts").withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // On macOS, regenerate Tailwind CSS before processing resources.
 // On Linux (e.g., jitpack.io), the checked-in tailwind.css is used as-is.
 val isMac = providers.systemProperty("os.name").map { it.lowercase().contains("mac") }.getOrElse(false)

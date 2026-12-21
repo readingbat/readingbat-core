@@ -1,13 +1,14 @@
 name: Documentation
+
+# The live site describes the last release, so it deploys from master alone: when make release fast-forwards master to
+# the release, by which time Maven Central has the version and its tag exists, or when a hotfix/ branch's pull request
+# merges (see AGENTS.md's Branches). A push to develop builds the site and the KDocs without deploying them, so a broken
+# build shows there, where make release-check requires it to have passed, rather than after a release is published.
 on:
   push:
-    branches:
-      - master
+    branches: [ develop, master ]
 permissions:
   contents: read
-concurrency:
-  group: pages
-  cancel-in-progress: false
 jobs:
   # Builds the site and uploads it as the run's github-pages artifact. It is a job of its own so that re-running a
   # failed deploy deploys the artifact this job already uploaded. When one job both uploaded and deployed, a re-run
@@ -27,8 +28,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      # Saves the cache on develop and master only; test.yml says why.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
 
       - name: Generate KDocs
         run: ./gradlew dokkaGenerateHtml
@@ -50,14 +54,20 @@ jobs:
       - name: Copy KDocs into Zensical site
         run: cp -r readingbat-core/build/dokka/html/* website/readingbat-core/site/kdocs/
 
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - if: github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: website/readingbat-core/site
 
-  # Named deploy because the Makefile's RELEASE_REQUIRED_JOBS requires docs.yml/deploy to have passed for a release
-  # commit. It runs only once build has succeeded, so its success covers both.
+  # Runs on master alone, after build succeeds. The Makefile's RELEASE_REQUIRED_JOBS names docs.yml/build, which runs
+  # for the release commit on develop, where this job is skipped. The pages group keeps two deploys from overlapping
+  # without making a build on develop wait behind one.
   deploy:
+    if: github.ref == 'refs/heads/master'
     needs: build
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
