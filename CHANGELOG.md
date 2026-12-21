@@ -4,7 +4,9 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [3.8.0] - 2026-12-20
+
+A security and release-process release. prometheus-proxy moves to 4.11.0, a security release whose Netty 4.2.22.Final fixes two high-rated advisories, one a denial of service in the HTTP/2 code the embedded agent's gRPC connection runs on, and common-utils moves to 6.1.0 with it. The agent's stop is bounded at 5 seconds, `forEachChallenge` failures carry their exceptions, and a release now takes only pull requests whose commits the maintainer signed, cut from a new `develop` branch.
 
 ### Changed
 
@@ -685,7 +687,8 @@ A security-hardening release. A multi-agent security review surfaced 48 confirme
 
 - Initial tracked release
 
-[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.7.0...HEAD
+[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.8.0...HEAD
+[3.8.0]: https://github.com/readingbat/readingbat-core/compare/3.7.0...3.8.0
 [3.7.0]: https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0
 [3.6.2]: https://github.com/readingbat/readingbat-core/compare/3.6.1...3.6.2
 [3.6.1]: https://github.com/readingbat/readingbat-core/compare/3.6.0...3.6.1
