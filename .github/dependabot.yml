@@ -1,3 +1,7 @@
+# Each update goes to develop, where pull requests go (see AGENTS.md's Branches). Dependabot reads this file from
+# master, the default branch, so a change here takes effect once a release or a hotfix brings it there. A security
+# update ignores target-branch and always opens against master; its pull request fails the Base Branch check until it is
+# retargeted with `gh pr edit <number> --base develop`.
 version: 2
 
 updates:
@@ -5,6 +9,7 @@ updates:
   # SHA never moves on its own. Dependabot bumps the SHA together with the trailing `# vX.Y.Z` comment.
   - package-ecosystem: github-actions
     directory: /
+    target-branch: develop
     schedule:
       interval: weekly
     # Let a release age a week before adopting it, so a compromised or yanked release is likely caught

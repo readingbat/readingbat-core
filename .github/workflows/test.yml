@@ -2,9 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [ master, dev-* ]
+    branches: [ develop, master ]
   pull_request:
-    branches: [ master ]
+    branches: [ develop, master ]
 
 permissions:
   contents: read
@@ -30,8 +30,15 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      # setup-gradle saves its cache only on the default branch, master, unless told otherwise. Pull requests go to
+      # develop and master moves only at a release, so their builds would restore a cache as old as the last release and
+      # download what has changed since. Pushes to develop save it too, since a pull request restores its base branch's
+      # cache, and only merged code runs there. A pull request's run stays read-only. Every setup-gradle step sets the
+      # same (BranchWorkflowTest checks).
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
 
       # Playwright's Java driver downloads the browser binaries but not the OS libraries they need,
       # and WebKit needs a long list of them (libgtk-4, gstreamer, flite) that ubuntu-latest does not

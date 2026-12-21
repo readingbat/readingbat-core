@@ -2,9 +2,9 @@ name: zizmor
 
 on:
   push:
-    branches: [ master, dev-* ]
+    branches: [ develop, master ]
   pull_request:
-    branches: [ master ]
+    branches: [ develop, master ]
   # zizmor's online audits (known-vulnerable-actions and friends) depend on advisories published
   # against the actions we already use, so new findings can appear without any change here.
   schedule:

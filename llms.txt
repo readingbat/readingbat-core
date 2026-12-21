@@ -88,7 +88,7 @@ Extensive use of Kotlin `@JvmInline value class` for type safety: LanguageName, 
 - List all Makefile targets: `make help`
 - Build: `make build` or `./gradlew build -xtest`
 - Test: `make tests` or `./gradlew check`
-- CI locally: `make ci` runs what the GitHub workflows run — `ci-css` (Tailwind CSS freshness, macOS arm64 only), `ci-build` (`./gradlew build koverXmlReport`), `zizmor`, and `ci-docs` (KDocs and the docs site, which CI builds only after a merge to master); `make -k ci` keeps going past a failure
+- CI locally: `make ci` runs what the GitHub workflows run — `ci-css` (Tailwind CSS freshness, macOS arm64 only), `ci-build` (`./gradlew build koverXmlReport`), `zizmor`, and `ci-docs` (KDocs and the docs site, which CI builds only after a merge, on `develop` or `master`, and deploys from `master` alone); `make -k ci` keeps going past a failure
 - Run: `make run` or `./gradlew run` (local runs, and `make uber`, write a heap dump to `build/` on OOM)
 - Lint: `make lint` (Kotlinter + detekt in one Gradle invocation)
 - Dependency updates: `make versions` lists only what is behind (and anything it could not check); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which already covers every module

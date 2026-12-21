@@ -9,9 +9,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - List Makefile targets: `make help` (self-documenting index — every target with a `## description` annotation)
 - Run what GitHub CI runs: `make ci` — `ci-css` (Tailwind CSS freshness, macOS arm64 only), `ci-build`
   (`./gradlew build koverXmlReport`), `zizmor`, and `ci-docs` (KDocs and the docs site, which CI builds only after a
-  merge to master). `make -k ci` keeps going past a failure. Run one build at a time per checkout: a second build
-  rewrites `readingbat-core`'s jar under the first one's tests, and Flyway then fails every database test with
-  `ZipFile invalid LOC header` while reading the migrations.
+  merge, on `develop` or `master`, and deploys from `master` alone). `make -k ci` keeps going past a failure. Run one
+  build at a time per checkout: a second build rewrites `readingbat-core`'s jar under the first one's tests, and Flyway
+  then fails every database test with `ZipFile invalid LOC header` while reading the migrations.
 - Dependency updates: `make versions` lists only what is behind (plus anything it could not check, and a pending Gradle
   update); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which
   already checks every module — the unqualified `dependencyUpdates` prints the same report once per project.
@@ -35,14 +35,14 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   Dependabot (`.github/dependabot.yml`) bumps those SHAs and their tag comments weekly, after a 7-day cooldown.
 - **A wide job matrix hits Maven Central's rate limit.** The #127 probe started 60 Gradle jobs at once, and Maven
   Central answered 4 of them with HTTP 429 while they resolved build plugins, before any test ran. `setup-gradle` only
-  reads its cache on branches other than `master`, so every job on a branch downloads its dependencies afresh. Set
-  `strategy.max-parallel` on a matrix that wide, and count a job that fails dependency resolution as a lost run, not
-  a result.
+  reads its cache on branches other than `develop` and `master`, so every job on a branch downloads whatever the cache
+  it restores lacks. Set `strategy.max-parallel` on a matrix that wide, and count a job that fails dependency
+  resolution as a lost run, not a result.
 - **CodeQL runs as code scanning's default setup** — a repository setting, not a workflow. Do not add a CodeQL
   workflow: GitHub rejects analyses from an advanced setup while default setup is enabled.
   **It is off until CodeQL supports Kotlin 2.5.** CodeQL's build fails on 2.5.0 ("CodeQL currently supports versions
-  below 2.4.30"), and a failed analysis on `master` would block `make release-check`, so default setup was set to
-  `not-configured` on 2026-12-02. Once a CodeQL release supports 2.5, turn it back on with its old languages:
+  below 2.4.30"), and a failed analysis on the release commit would block `make release-check`, so default setup was
+  set to `not-configured` on 2026-12-02. Once a CodeQL release supports 2.5, turn it back on with its old languages:
   `gh api -X PATCH repos/readingbat/readingbat-core/code-scanning/default-setup -f state=configured -f
   query_suite=default -f 'languages[]=actions' -f 'languages[]=java-kotlin' -f 'languages[]=python'`, then delete this
   note.
@@ -95,23 +95,81 @@ fail on a missing entry, naming it but never printing a value. **Do not move the
 `publish-local-snapshot` need none of this, because the build signs only when `signingInMemoryKey` is set.
 
 **Releases go through `make release`**, once the version bump and the three release notes (`CHANGELOG.md`,
-`RELEASE_NOTES.md`, the docs site's `release-notes.md`) are merged to `master`. It runs `make release-check`, which
-publishes nothing and fails unless HEAD is a clean checkout of `origin/master` whose release notes have a dated section
-and a `compare/PREVIOUS...VERSION` link, on which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose
-pull requests since the last release pass `make release-prs` (Signed commits, below), and whose version Maven Central
-doesn't have yet. Then it runs `ci-build`, lists those pull requests again, asks, refusing if HEAD moved after
-`release-check`, runs `publish-maven-central`, and pushes a signed tag with `release-tag`; the GitHub release is a printed
-next step, described by `make -s release-notes`. Renaming a CI job that `RELEASE_REQUIRED_JOBS` names breaks every
-release until the list is updated. After a partial release, finish with the remaining targets: `release-check` refuses
-a version that is already published.
+`RELEASE_NOTES.md`, the docs site's `release-notes.md`) are merged to `develop`. It runs `make release-check`, which
+publishes nothing and fails unless HEAD is a clean checkout of `origin/develop` that holds all of `origin/master`, so
+`master` can fast-forward to it, whose release notes have a dated section and a `compare/PREVIOUS...VERSION` link, on
+which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose pull requests since the last release pass
+`make release-prs` (Signed commits, below), and whose version Maven Central doesn't have yet. Then it runs `ci-build`,
+lists those pull requests again, asks, refusing if HEAD moved after `release-check`, runs `publish-maven-central`,
+pushes a signed tag with `release-tag`, and fast-forwards `master` to the release with `release-promote`, whose push
+deploys the docs site; the GitHub release is a printed next step, described by `make -s release-notes`. A hotfix
+release runs from `master` with `RELEASE_BRANCH=master` (see Hotfixes). Renaming a CI job that `RELEASE_REQUIRED_JOBS`
+names breaks every release until the list is updated. After a partial release, finish with the remaining targets:
+`release-check` refuses a version that is already published.
+
+### Branches
+
+Pull requests go to `develop`, never `master`: open them with `gh pr create --base develop`, since GitHub offers
+`master`, the default branch, as the base. Branch from, plan against, and rebase onto `origin/develop`, and squash-merge
+into it. `master` holds the last release: GitHub shows visitors its README, the docs site deploys from it, and
+dependency submission reads it, so Dependabot alerts describe what consumers run. Only `make release` moves it,
+fast-forwarding it to the release commit on `develop` (`make release-promote`, never forced), so never squash, merge,
+or rebase `develop` into it, which would leave the two histories apart. The `Base Branch` workflow fails a pull request
+into `master` from any branch but a `hotfix/` one, and `master`'s branch protection requires its `base-branch` check.
+Both branches' protection requires the `test` and `GitGuardian Security Checks` checks, strictly, so a pull request
+goes behind when its base moves. `develop`'s protection binds admins too, so a change reaches it only through a pull
+request whose checks passed, and `gh pr merge --admin` can't skip that. `master`'s doesn't bind admins, since
+`make release-promote` pushes the release to it directly.
+
+Dependabot's version updates go to `develop` (`target-branch`), but its security updates always open against `master`,
+whatever the config says: retarget each with `gh pr edit <number> --base develop`. A fix the last release can't wait for
+goes to `master` from a `hotfix/` branch (see Hotfixes). `BranchWorkflowTest` pins the workflows' branches,
+Dependabot's target, the Base Branch check, and the release's fast-forward, and `ReleasePrsTest` pins `release-prs`
+across the switch to `develop` and a hotfix's merge-back.
+
+#### Hotfixes
+
+A fix the last release can't wait for goes to `master`, since `develop` holds work that isn't released:
+
+1. Branch from `master` (`git switch --no-track -c hotfix/<name> origin/master`) and open the pull request with
+   `gh pr create --base master`. A docs fix is live once it merges, since the docs site deploys from `master`.
+2. For a patch release, make the version bump and its release notes on the hotfix branch too, and once it's merged, run
+   `make release RELEASE_BRANCH=master` from an up-to-date `master` checkout. Its release notes are live from the
+   merge, before the release publishes, and `make release-promote` has nothing to push.
+3. Merge `master` into `develop`, through a branch of `develop`:
+
+   ```bash
+   git fetch origin
+   git switch --no-track -c merge-master-into-develop origin/develop
+   git merge --no-ff origin/master
+   git push -u origin merge-master-into-develop
+   gh pr create --base develop
+   ```
+
+   Once its checks pass, merge it with a merge commit, never a squash: `gh pr merge <number> --merge`. `develop` then
+   holds everything `master` does, so the next release can fast-forward `master` again; `make release-check` fails one
+   that couldn't. Don't open that pull request from `master` itself: it's behind `develop`, so it can't merge, and
+   updating its branch would merge `develop` into `master`.
+
+   Your merge commit is signed like any other, and `release-prs` skips the commits the last release holds in the pull
+   request that brings that release, so the merge's pull request passes after a hotfix release. Merged before one, as
+   for a docs-only fix, it brings commits GitHub signed when it squash-merged the hotfix, so the next release needs
+   `RELEASE_ACCEPT_PRS` with that pull request's number, once you have read the hotfixes its failure lists. So does the
+   first merge-back when two hotfix releases ship between releases from `develop`: it brings only part of the last
+   release.
 
 ### Signed commits
 
 **A release takes only pull requests whose commits the maintainer signed**, with the SSH key 1Password holds.
 `make release-prs` lists each pull request merged since the version Maven Central has, and fails unless every commit in
-it is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of `master` into it ("Update branch"), or
-is Dependabot's in a Dependabot pull request, whose changes it summarizes to be read. Each commit on `master` must also
-be a merged pull request's squash or merge commit holding that pull request's changes and nothing else. GitHub signs
+it is signed by a key in git's `gpg.ssh.allowedSignersFile`, is GitHub's merge of its base branch into it ("Update
+branch"), or is Dependabot's in a Dependabot pull request, whose changes it summarizes to be read. The pull request
+whose merge brings the last release into the release branch skips the commits that release holds, since they were
+published with it. Any other pull request counts them, since one that brings only part of a release could bring back a
+change a later hotfix reverted. A failing pull request lists each unsigned commit with its author and, for a hotfix's,
+the pull request whose merge made it. Each commit on the release branch's first-parent history
+must also be the squash or merge commit of a pull request merged into `develop` or `master` (`MERGE_BRANCHES`), holding
+that pull request's changes and nothing else; `master` took every pull request before `develop` existed. GitHub signs
 squash merges and commits made through its API with its own key, so "Verified" can't tell the maintainer's commits from
 a stolen token's, while the 1Password key signs nothing until the maintainer approves it.
 `RELEASE_ACCEPT_PRS="<numbers>"`, given on the command line, accepts a pull request's unsigned commits once it has been
@@ -141,9 +199,10 @@ approve it instead.
 **The check runs from HEAD**, so a pull request that also edits `Makefile` or `scripts/release-prs.sh` could switch it
 off, and Gradle runs HEAD's build scripts with the signing key and Maven Central credentials in its environment. Before
 `make release`, read what changed in them since the last release with git, which no pull request can change:
-`git diff <last release>..origin/master -- Makefile scripts '*.gradle.kts' gradle gradle.properties`. Once a release
+`git diff <last release>..origin/develop -- Makefile scripts '*.gradle.kts' gradle gradle.properties`. Once a release
 holds the script, its copy can run the check instead of HEAD's: `bash <(git show <last release>:scripts/release-prs.sh)
-https://repo1.maven.org/maven2/com/readingbat/readingbat-core/maven-metadata.xml $(git rev-parse origin/master) master`.
+https://repo1.maven.org/maven2/com/readingbat/readingbat-core/maven-metadata.xml $(git rev-parse origin/develop)
+"develop master"`.
 
 ### Docs Site
 

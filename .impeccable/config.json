@@ -5,6 +5,13 @@
       "website/readingbat-core/site/**",
       "readingbat-core/src/main/resources/static/tailwind.css"
     ],
-    "ignoreValues": []
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "consolas",
+        "createdAt": "2026-12-21T05:11:50.912Z",
+        "reason": "User confirmed Consolas is intentional: the stock Prism theme's code font"
+      }
+    ]
   }
 }
