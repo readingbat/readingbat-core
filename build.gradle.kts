@@ -213,10 +213,12 @@ fun Project.configureTesting() {
   tasks.test {
     useJUnitPlatform()
 
+    // Stdout stays hidden because it isn't listed. Don't add `showStandardStreams = false` to say so:
+    // that setter removes STANDARD_OUT and STANDARD_ERROR from `events`, so it silently drops the
+    // stderr listed here, and test stderr then reaches only the JUnit XML report.
     testLogging {
       events = setOf(TestLogEvent.PASSED, TestLogEvent.SKIPPED, TestLogEvent.FAILED, TestLogEvent.STANDARD_ERROR)
       exceptionFormat = TestExceptionFormat.FULL
-      showStandardStreams = false
     }
   }
 }

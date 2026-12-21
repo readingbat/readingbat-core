@@ -33,6 +33,11 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   findings to code scanning instead of failing the job. Pin every `uses:` to a full commit SHA with the tag in a trailing
   comment, give each job an explicit `permissions:` block, and set `persist-credentials: false` on `actions/checkout`.
   Dependabot (`.github/dependabot.yml`) bumps those SHAs and their tag comments weekly, after a 7-day cooldown.
+- **A wide job matrix hits Maven Central's rate limit.** The #127 probe started 60 Gradle jobs at once, and Maven
+  Central answered 4 of them with HTTP 429 while they resolved build plugins, before any test ran. `setup-gradle` only
+  reads its cache on branches other than `master`, so every job on a branch downloads its dependencies afresh. Set
+  `strategy.max-parallel` on a matrix that wide, and count a job that fails dependency resolution as a lost run, not
+  a result.
 - **CodeQL runs as code scanning's default setup** — a repository setting, not a workflow. Do not add a CodeQL
   workflow: GitHub rejects analyses from an advanced setup while default setup is enabled.
   **It is off until CodeQL supports Kotlin 2.5.** CodeQL's build fails on 2.5.0 ("CodeQL currently supports versions

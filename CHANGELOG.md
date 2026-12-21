@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `.codeclimate.yml`, a 2020 checkstyle config for Java files that this Kotlin project hasn't used, along with the repository's Code Climate webhook
 
+### Fixed
+
+- **`forEachChallenge` failures carry their exceptions.** It reports failed challenges through Kotest's `forAll`, which keeps only each exception's message, so a content repo's CI showed that a challenge failed but not where the exception came from; #127's `ScriptException` went undiagnosed for that reason. The error it throws keeps `forAll`'s summary, with the first failure as its cause and the rest as suppressed exceptions. `forEachFuncInfo`, built on it, does the same, and the signatures are unchanged
+- **Test stderr shows in the console.** The root build's `testLogging` listed `STANDARD_ERROR` and then set `showStandardStreams = false`, which removes both stream events, so anything a test wrote to stderr reached only the JUnit XML report
+
 ### Dependencies
 
 - Gradle 9.9.3 → 9.9.4

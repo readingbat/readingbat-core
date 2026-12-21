@@ -49,6 +49,10 @@ The iteration functions follow the DSL hierarchy:
 | `forEachChallenge` | `ChallengeGroup` | All challenges in a group |
 | `forEachFuncInfo` | `ChallengeGroup` | Function info for each challenge |
 
+`forEachChallenge` and `forEachFuncInfo` run the block for every challenge, then fail once, listing the challenges
+that passed and failed. That error's cause is the first failure's exception, and the others are attached as suppressed
+exceptions, so a test report shows where each one came from.
+
 ## Accessing Specific Challenges
 
 Use convenience functions to access specific groups or challenges directly:

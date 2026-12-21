@@ -79,10 +79,21 @@ object TestSupport {
   inline fun <T : Challenge> LanguageGroup<T>.forEachGroup(block: ChallengeGroup<T>.() -> Unit) =
     challengeGroups.forEach { it.block() }
 
+  // forAll reports each failed challenge by its exception's message alone, so a content repo's CI
+  // showed that a challenge failed but not where the exception came from (#127). The rethrown error
+  // keeps forAll's summary and carries the first failure as its cause, the rest as suppressed.
   fun <T : Challenge> ChallengeGroup<T>.forEachChallenge(block: suspend Challenge.() -> Unit) =
-    challenges.forAll {
-      runBlocking {
-        it.block()
+    run {
+      val failures: MutableList<Throwable> = []
+      try {
+        challenges.forAll {
+          runBlocking {
+            runCatching { it.block() }.onFailure { e -> failures += e }.getOrThrow()
+          }
+        }
+      } catch (e: AssertionError) {
+        if (failures.isEmpty()) throw e
+        throw AssertionError(e.message, failures.first()).apply { failures.drop(1).forEach { addSuppressed(it) } }
       }
     }
 
