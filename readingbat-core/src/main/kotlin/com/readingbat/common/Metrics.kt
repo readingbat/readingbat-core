@@ -49,6 +49,14 @@ class Metrics {
       labelNames(AGENT_ID)
     }
 
+  // Builds of changed content that failed, which leave the server on its previous content
+  val contentBuildFailedCount =
+    counter {
+      name("content_build_failed_count")
+      help("Content build failed count")
+      labelNames(AGENT_ID)
+    }
+
   // Language page count
   val languageGroupRequestCount =
     counter {

@@ -24,11 +24,9 @@ import com.readingbat.common.User
 import com.readingbat.common.UserPrincipal
 import com.readingbat.common.isNotAdminUser
 import com.readingbat.common.isNotValidUser
-import com.readingbat.dsl.ContentCaches.contentDslCache
-import com.readingbat.dsl.ContentCaches.dirCache
-import com.readingbat.dsl.ContentCaches.sourceCache
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.pages.AdminPage.adminDataPage
+import com.readingbat.server.routes.SysAdminRoutes.deleteStoredContent
 import io.ktor.server.request.receiveParameters
 import io.ktor.server.routing.RoutingContext
 import io.ktor.server.sessions.clear
@@ -36,7 +34,7 @@ import io.ktor.server.sessions.sessions
 
 /**
  * Handles POST submissions from the admin data page, dispatching actions such as
- * clearing all cached content DSL, source, and directory caches.
+ * deleting the content stored in the DBMS.
  * Requires admin privileges.
  */
 internal object AdminPost {
@@ -60,14 +58,9 @@ internal object AdminPost {
       else -> {
         when (call.receiveParameters()[ADMIN_ACTION_PARAM] ?: "") {
           DELETE_ALL_DATA -> {
-            val contentCnt = contentDslCache.size
-            val sourceCnt = sourceCache.size
-            val dirCnt = dirCache.size
-            contentDslCache.clear()
-            sourceCache.clear()
-            dirCache.clear()
+            val msg = deleteStoredContent()
             call.sessions.clear<UserPrincipal>()
-            adminDataPage(content, user, Message("$contentCnt/$sourceCnt/$dirCnt items deleted", false))
+            adminDataPage(content, user, Message(msg, false))
           }
 
           else -> {

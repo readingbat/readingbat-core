@@ -27,9 +27,6 @@ import com.readingbat.common.TwClasses
 import com.readingbat.common.User
 import com.readingbat.common.isNotAdminUser
 import com.readingbat.common.isNotValidUser
-import com.readingbat.dsl.ContentCaches.contentDslCache
-import com.readingbat.dsl.ContentCaches.dirCache
-import com.readingbat.dsl.ContentCaches.sourceCache
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.pages.HelpAndLogin.helpAndLogin
 import com.readingbat.pages.PageUtils.backLink
@@ -37,16 +34,17 @@ import com.readingbat.pages.PageUtils.bodyTitle
 import com.readingbat.pages.PageUtils.displayMessage
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
+import com.readingbat.server.ReadingBatServer
 import com.readingbat.server.ServerUtils.queryParam
 import io.ktor.server.routing.RoutingContext
 import kotlinx.html.BODY
 import kotlinx.html.FormMethod
+import kotlinx.html.TABLE
 import kotlinx.html.body
 import kotlinx.html.br
 import kotlinx.html.div
 import kotlinx.html.form
 import kotlinx.html.h3
-import kotlinx.html.h4
 import kotlinx.html.head
 import kotlinx.html.html
 import kotlinx.html.onSubmit
@@ -62,8 +60,8 @@ import kotlinx.html.tr
 /**
  * Generates the admin data dashboard page at `/admin`.
  *
- * Provides administrative actions such as deleting all cached data, and displays
- * the contents of the content DSL cache, source cache, and directory cache.
+ * Deletes the content stored in the DBMS, and shows which commits the content being
+ * served was built from.
  * Requires admin privileges.
  */
 internal object AdminPage {
@@ -99,9 +97,7 @@ internal object AdminPage {
                   }
                 }
               p { this@body.deleteData() }
-              p { this@body.dumpContentDslCacheData() }
-              p { this@body.dumpSourceCacheData() }
-              p { this@body.dumpDirCacheData() }
+              p { this@body.storedContent(content) }
             }
           }
 
@@ -126,28 +122,27 @@ internal object AdminPage {
     }
   }
 
-  private fun BODY.dumpCacheData(title: String, entries: List<Pair<String, String>>) {
-    h3 { +title }
-    br
+  private fun BODY.storedContent(content: ReadingBatContent) {
+    h3 { +"Content" }
     div(classes = TwClasses.INDENT_1EM) {
-      h4 { +"${entries.size} items:" }
-      table {
-        entries.forEach { (key, value) ->
-          tr {
-            td { +key }
-            td { +value }
-          }
-        }
-      }
+      table { contentStatusRows(content) }
     }
   }
 
-  private fun BODY.dumpContentDslCacheData() =
-    dumpCacheData("Content DSL Cache Data", contentDslCache.keys.sorted().map { it to contentDslCache[it].orEmpty() })
+  /** Adds a row for each fact about where [content] came from and how much of it has been evaluated. */
+  internal fun TABLE.contentStatusRows(content: ReadingBatContent) {
+    val snapshot = ReadingBatServer.contentLoader?.snapshot
+    val challengeCnt = content.languages.flatMap { it.challengeGroups }.sumOf { it.challenges.size }
 
-  private fun BODY.dumpSourceCacheData() =
-    dumpCacheData("Source Cache Data", sourceCache.keys.sorted().map { it to sourceCache[it].orEmpty() })
+    fun row(name: String, value: String) =
+      tr {
+        td { +name }
+        td { +value }
+      }
 
-  private fun BODY.dumpDirCacheData() =
-    dumpCacheData("Dir Cache Data", dirCache.keys.sorted().map { it to (dirCache[it] ?: emptyList()).toString() })
+    row("Challenges:", challengeCnt.toString())
+    row("Challenges evaluated:", content.functionInfoMap.size.toString())
+    row("Content built:", snapshot?.built?.toString() ?: "Not stored in the DBMS")
+    snapshot?.commits.orEmpty().forEach { row("${it.repo}:", it.sha) }
+  }
 }

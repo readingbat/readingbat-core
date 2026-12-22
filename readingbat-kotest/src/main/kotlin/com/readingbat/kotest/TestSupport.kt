@@ -216,7 +216,7 @@ object TestSupport {
       adminRoutes(ReadingBatServer.metrics)
       locations(ReadingBatServer.metrics) { content }
       userRoutes(ReadingBatServer.metrics) { content }
-      sysAdminRoutes(ReadingBatServer.metrics) { }
+      sysAdminRoutes(ReadingBatServer.metrics)
       wsRoutes(ReadingBatServer.metrics) { content }
       staticAssetRoutes()
     }

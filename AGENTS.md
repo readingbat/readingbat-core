@@ -229,6 +229,22 @@ script engines:
 6. The DSL file and variable name are configured via `Property.DSL_FILE_NAME` and `Property.DSL_VARIABLE_NAME` (HOCON
    properties)
 
+### Stored Content
+
+`ContentLoader` loads the content, checks it for changes, and swaps in a new build. With `contentCachingEnabled` it
+starts from a `ContentSnapshot`, the evaluated content as JSON in `content_snapshots`.
+
+- **Increase `ContentSnapshot.FORMAT_VERSION`** with any change to the snapshot classes that a stored one can't be read
+  through. An older format is ignored and the content is built again.
+- **A challenge's key must cover everything its answers depend on**: a matching key reuses stored answers without running
+  the challenge. The core version is part of it, so a change to parsing or evaluation reaches stored answers only with a
+  version bump, not between two builds of one version.
+- **Never swap in or save a build that had a failure.** `evalContent` replaces an include that fails with empty content,
+  so a build can look complete with a whole repo missing. `ContentSources.failures` says whether it is.
+- **Read a repo's files through `ContentSources`**, never straight from its branch. It keeps each repo at one commit, and
+  it is how a build finds out which commits the content came from. Scripts get it from a thread-local, so the DSL has to
+  be evaluated on the calling thread, without the script pools' timeout.
+
 ### Dual Configuration System
 
 The app uses a two-layer configuration pattern where most settings can come from either source:

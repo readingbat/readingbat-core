@@ -60,6 +60,7 @@ enum class EnvVar(val maskFunc: EnvVar.() -> String = { getEnv(UNASSIGNED) }) {
   AGENT_ENABLED,
   AGENT_CONFIG,
   CLOUD_SQL_CONNECTION_NAME,
+  CONTENT_CHECK_INTERVAL_MINS,
   FILTER_LOG,
   GITHUB_OAUTH_CLIENT_ID,
   GITHUB_OAUTH_CLIENT_SECRET({ getEnvOrNull()?.maskSecret() ?: UNASSIGNED }),

@@ -39,6 +39,7 @@ import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.dsl.isMultiServerEnabled
 import com.readingbat.dsl.isProduction
 import com.readingbat.dsl.isSaveRequestsEnabled
+import com.readingbat.pages.AdminPage.contentStatusRows
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyTitle
 import com.readingbat.pages.PageUtils.headDefault
@@ -316,6 +317,7 @@ internal object SystemConfigurationPage {
                   td { +"Content read count:" }
                   td { +ReadingBatServer.contentLoadCount.toString() }
                 }
+                contentStatusRows(content)
               }
             }
 

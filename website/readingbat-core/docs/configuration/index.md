@@ -36,7 +36,7 @@ initialized from `application.conf` during application startup via `assignProper
 
 | Category | Properties | Description |
 |----------|-----------|-------------|
-| **Content DSL** | `DSL_FILE_NAME`, `DSL_VARIABLE_NAME` | Content loading configuration |
+| **Content DSL** | `DSL_FILE_NAME`, `DSL_VARIABLE_NAME`, `CONTENT_CHECK_INTERVAL_MINS` | Content loading configuration |
 | **Site** | `IS_PRODUCTION`, `IS_TESTING`, `DBMS_ENABLED` | Runtime behavior flags |
 | **Database** | `DBMS_URL`, `DBMS_DRIVER_CLASSNAME`, `DBMS_USERNAME`, `DBMS_PASSWORD` | PostgreSQL connection settings |
 | **OAuth** | `GITHUB_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_ID` | OAuth provider credentials |
@@ -55,6 +55,7 @@ readingbat {
     production = false
     dbmsEnabled = false
     multiServerEnabled = false
+    # Keeps the evaluated content in the DBMS, so that a restart serves it right away
     contentCachingEnabled = false
     googleAnalyticsId = ""
     # Defaults to /static, i.e. served from the app's own jar. Point it at a CDN origin to serve
@@ -65,6 +66,8 @@ readingbat {
   content {
     fileName = "src/Content.kt"
     variableName = "content"
+    # Minutes between checks for changed content; 0 checks only at startup
+    checkIntervalMins = 10
   }
 
   scripts {
@@ -83,6 +86,37 @@ dbms {
   maxLifetimeMins = 30
 }
 ```
+
+### Stored Content
+
+With `contentCachingEnabled` and `dbmsEnabled` both `true`, the server keeps its evaluated content in the
+database: every group and challenge, with its source and its answers. A restart serves that content
+without running a script or waiting for GitHub, and then checks whether it is out of date. It is when any
+of these has changed:
+
+- the newest commit of a GitHub repo that the content comes from
+- the DSL file that `content.fileName` names
+- the readingbat-core version
+
+The server then builds the new content in the background, evaluating only the challenges whose source or
+settings changed, and switches to it once it is complete. A new readingbat-core version evaluates all of
+them. The check runs again every `content.checkIntervalMins` minutes, so a push to a content repo reaches
+the site without a restart.
+
+If any of the new content fails to load, the server logs the error, counts it in the
+`content_build_failed_count` metric, and keeps serving what it has. It tries the same commits again after
+an hour, or at the next check if GitHub couldn't be reached.
+
+!!! warning "A push to a content repo runs on the server"
+    A `Content.kt` and its challenges are code, and the server runs them. With the check on, a push to any
+    included repo runs within minutes instead of at the next restart.
+
+Create the table with `make dbmigrate` before starting a version that needs it. Without the table, the
+server logs a warning and builds its content at every start. Set `GITHUB_OAUTH` to a GitHub token for the
+checks: without one, GitHub allows 60 calls an hour from an address, and each check makes two for each
+repo.
+
+Content with a group in local files isn't stored, because no commit says when it changed.
 
 ### Prometheus Agent
 
@@ -173,6 +207,8 @@ precedence when defined:
 | `GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID | No |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth client secret | Yes |
 | `IPGEOLOCATION_KEY` | IP geolocation API key; request logging, which records logged-in users only, is off without it | Yes |
+| `CONTENT_CHECK_INTERVAL_MINS` | Minutes between checks for changed content (default 10); `0` checks only at startup | No |
+| `GITHUB_OAUTH` | GitHub token for reading the content repos; see [Stored Content](#stored-content) | Yes |
 | `STATIC_URL_PREFIX` | URL prefix for static assets (default `/static`) | No |
 | `JAVA_TOOL_OPTIONS` | JVM flags; set `-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=<dir>` | No |
 | `AGENT_ENABLED` | Retired: startup fails while it is `true`. See [Prometheus Agent](#prometheus-agent) | No |

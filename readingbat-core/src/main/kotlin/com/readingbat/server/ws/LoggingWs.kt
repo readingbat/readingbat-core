@@ -85,7 +85,7 @@ internal object LoggingWs {
   }
 
   /** Launches background coroutines that process admin commands and dispatch log messages to WebSocket clients. */
-  fun initThreads(contentSrc: () -> ReadingBatContent, resetContentFunc: (String) -> Unit) {
+  fun initThreads(contentSrc: () -> ReadingBatContent, resetContentFunc: suspend (String) -> Unit) {
     scope.launch(CoroutineName("logging-ws-adminCommandChannel")) {
       while (isActive) {
         runCatching {
@@ -97,14 +97,17 @@ internal object LoggingWs {
 
                 when (data.command) {
                   RESET_CONTENT_DSL -> {
-                    measureTime { resetContentFunc(data.logId) }
-                      .also { dur ->
-                        "DSL content reset in $dur"
-                          .also {
-                            logger.info { it }
-                            logItem(it)
-                          }
-                      }
+                    // Evaluating every challenge takes minutes, and later commands shouldn't have to wait for it
+                    scope.launch(CoroutineName("logging-ws-resetContent")) {
+                      measureTime { resetContentFunc(data.logId) }
+                        .also { dur ->
+                          "DSL content reset in $dur"
+                            .also {
+                              logger.info { it }
+                              logItem(it)
+                            }
+                        }
+                    }
                   }
 
                   RESET_CACHE -> {

@@ -24,8 +24,8 @@ import org.jetbrains.exposed.v1.datetime.timestamp
 // Exposed ORM table definitions for the ReadingBat PostgreSQL schema.
 //
 // Tables cover user accounts, sessions, challenge answer state and history,
-// class/enrollment management, OAuth provider links, request logging, and
-// IP geolocation caching. Each table extends LongIdTable with an auto-incrementing primary key.
+// class/enrollment management, OAuth provider links, request logging, IP geolocation
+// caching, and evaluated content. Each table extends LongIdTable with an auto-incrementing primary key.
 
 /** Unique index on (session_ref, user_ref) for the user_sessions table. */
 val userSessionIndex =
@@ -45,6 +45,8 @@ val oauthLinksProviderIndex =
   Index([OAuthLinksTable.provider, OAuthLinksTable.providerId], true, "oauth_links_provider_unique")
 
 val geoInfosUnique = Index([GeoInfosTable.ip], true, "geo_info_unique")
+
+val contentSnapshotsIndex = Index([ContentSnapshotsTable.siteKey], true, "content_snapshots_unique")
 
 /** Browser sessions of logged-in users, identified by the random session ID cookie. */
 object BrowserSessionsTable : LongIdTable("browser_sessions") {
@@ -167,4 +169,13 @@ object ServerRequestsTable : LongIdTable("server_requests") {
   val queryString = text("query_string")
   val userAgent = text("user_agent")
   val duration = long("duration")
+}
+
+/** The evaluated content of each site, as the JSON of a [ContentSnapshot][com.readingbat.dsl.ContentSnapshot]. */
+object ContentSnapshotsTable : LongIdTable("content_snapshots") {
+  val created = timestamp("created")
+  val updated = timestamp("updated")
+  val siteKey = text("site_key")
+  val formatVersion = integer("format_version")
+  val snapshotJson = text("snapshot_json")
 }

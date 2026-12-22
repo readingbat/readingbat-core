@@ -17,7 +17,6 @@
 
 package com.readingbat.server
 
-import com.pambrose.common.util.FileSource
 import com.pambrose.common.util.Version
 import com.pambrose.common.util.Version.Companion.versionDesc
 import com.pambrose.common.util.getBanner
@@ -38,10 +37,9 @@ import com.readingbat.common.User.Companion.createUnknownUser
 import com.readingbat.common.User.Companion.userExists
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.agentLaunchId
-import com.readingbat.dsl.evalContentDsl
+import com.readingbat.dsl.isContentCachingEnabled
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.dsl.isProduction
-import com.readingbat.dsl.readContentDsl
 import com.readingbat.server.Installs.installs
 import com.readingbat.server.Locations.locations
 import com.readingbat.server.PrometheusAgent.installPrometheusAgent
@@ -53,7 +51,6 @@ import com.readingbat.server.ReadingBatServer.isContentReady
 import com.readingbat.server.ReadingBatServer.logger
 import com.readingbat.server.ReadingBatServer.markContentLoaded
 import com.readingbat.server.ReadingBatServer.metrics
-import com.readingbat.server.ServerUtils.logToShim
 import com.readingbat.server.routes.AdminRoutes.adminRoutes
 import com.readingbat.server.routes.oauthRoutes
 import com.readingbat.server.routes.staticAssetRoutes
@@ -84,7 +81,6 @@ import kotlin.concurrent.atomics.plusAssign
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
-import kotlin.time.measureTime
 
 /**
  * Main server singleton for the ReadingBat application.
@@ -107,6 +103,11 @@ object ReadingBatServer {
   internal val timeStamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("M/d/y H:m:ss"))
   internal var callerVersion = ""
   internal val content = AtomicReference(ReadingBatContent())
+
+  /** Loads [content]. Null until `module()` creates it, and so in tests of the routes alone. */
+  @Volatile
+  internal var contentLoader: ContentLoader? = null
+
   internal val adminUsersRef = AtomicReference<Set<String>>(emptySet())
   private val contentReadCount = AtomicInt(0)
 
@@ -229,56 +230,24 @@ object ReadingBatServer {
   }
 }
 
-/**
- * Loads and evaluates the content DSL from [fileName], extracting the [ReadingBatContent]
- * instance bound to [variableName]. Calls [markContentLoaded] and publishes metrics
- * on each successful load.
- */
-internal fun Application.readContentDsl(fileName: String, variableName: String, logId: String = "") {
-  "Loading content using $variableName in $fileName".also {
-    logger.info { it }
-    logToShim(it, logId)
-  }
+/** Creates the loader of the content that the `readingbat.content` settings name. */
+private fun Application.createContentLoader(): ContentLoader {
+  val fileName = Property.DSL_FILE_NAME.getRequiredProperty()
+  val variableName = Property.DSL_VARIABLE_NAME.getRequiredProperty()
 
-  measureTime {
-    val contentSource = FileSource(fileName = fileName)
-    val dslCode = readContentDsl(contentSource)
-    content.store(
-      evalContentDsl(contentSource.source, variableName, dslCode)
-        .apply {
-          maxHistoryLength = Property.MAX_HISTORY_LENGTH.configValue(this@readContentDsl, "10").toInt()
-          maxClassCount = Property.MAX_CLASS_COUNT.configValue(this@readContentDsl, "25").toInt()
-        }
-        .apply { clearContentMap() },
-    )
+  return ContentLoader(
+    dslFileName = fileName,
+    variableName = variableName,
+    store = if (isContentCachingEnabled()) DbmsSnapshotStore("$fileName:$variableName") else null,
+    checkInterval = Property.CONTENT_CHECK_INTERVAL_MINS.getProperty(10).minutes,
+  ) { newContent ->
+    newContent.maxHistoryLength = Property.MAX_HISTORY_LENGTH.configValue(this, "10").toInt()
+    newContent.maxClassCount = Property.MAX_CLASS_COUNT.configValue(this, "25").toInt()
+    content.store(newContent)
     metrics.contentLoadedCount.labelValues(agentLaunchId()).inc()
-  }.also { dur ->
-    "Loaded content using $variableName in $fileName in ${dur.inWholeSeconds}s"
-      .also {
-        logger.info { it }
-        logToShim(it, logId)
-      }
+    markContentLoaded()
   }
-
-  markContentLoaded()
 }
-
-/**
- * Runs the initial (background) content [load], catching and logging any failure with its stack
- * trace. Without this guard a load exception kills the launching coroutine, [markContentLoaded] is
- * never reached, and the server is left permanently "not ready" — serving the loading page forever
- * while the poll loop logs "Content not loaded after Ns" with no explanation. Returns true if the
- * load succeeded, false if it threw.
- */
-internal fun runInitialContentLoad(load: () -> Unit): Boolean =
-  runCatching { load() }
-    .onFailure { e ->
-      logger.error(e) {
-        "Initial content load failed; user-facing routes will keep serving the loading page " +
-          "until a successful reload"
-      }
-    }
-    .isSuccess
 
 /**
  * Reports whether the JVM will write a heap dump on `OutOfMemoryError`.
@@ -350,15 +319,15 @@ fun Application.module() {
 
   assignKotlinScriptProperty()
 
-  val dslFileName = Property.DSL_FILE_NAME.getRequiredProperty()
-  val dslVariableName = Property.DSL_VARIABLE_NAME.getRequiredProperty()
+  val contentLoader = createContentLoader()
+  ReadingBatServer.contentLoader = contentLoader
 
   // Load content in the background so the Ktor module returns immediately and the platform
   // health check (e.g. /ping) becomes available right away. The readiness interceptor in
   // Intercepts.kt serves a "loading" page on user-facing routes until isContentReady is true.
   // Use Dispatchers.IO so the (blocking) DSL read + script eval cannot be starved by — or
   // starve — request-handling threads on the default dispatcher.
-  launch(Dispatchers.IO) { runInitialContentLoad { readContentDsl(dslFileName, dslVariableName) } }
+  launch(Dispatchers.IO) { contentLoader.run() }
 
   // Poll every 10 seconds and keep warning until the content has finished loading.
   launch {
@@ -371,10 +340,7 @@ fun Application.module() {
     }
   }
 
-  // readContentDsl() is passed as a lambda because it is Application.readContentDsl()
-  val resetContentDslFunc = { logId: String -> readContentDsl(dslFileName, dslVariableName, logId) }
-
-  LoggingWs.initThreads({ content.load() }, resetContentDslFunc)
+  LoggingWs.initThreads({ content.load() }) { logId -> contentLoader.rebuild(logId) }
 
   installs(isProduction())
 
@@ -388,7 +354,7 @@ fun Application.module() {
     oauthRoutes()
 
     if (isProduction()) {
-      sysAdminRoutes(metrics, resetContentDslFunc)
+      sysAdminRoutes(metrics)
       wsRoutes(metrics) { content.load() }
     }
 

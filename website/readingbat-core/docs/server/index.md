@@ -15,7 +15,7 @@ The `Application.module()` function is the Ktor entry point that initializes all
 
 1. Reads HOCON configuration and environment variables
 2. Initializes the database connection pool (HikariCP)
-3. Loads and evaluates the Content DSL
+3. Starts loading the content in the background, from the database if it is [stored there](../configuration/index.md#stored-content)
 4. Registers HTTP routes, WebSocket endpoints, and static resources
 5. Installs the Prometheus agent, which starts once the server has, when a proxy is set
 
@@ -101,6 +101,7 @@ Connection pooling is managed by HikariCP.
 | `EnrolleesTable` | Student enrollments in classes |
 | `ServerRequestsTable` | Request logging for logged-in users |
 | `GeoInfosTable` | IP geolocation data |
+| `ContentSnapshotsTable` | The evaluated content of each site |
 
 ### Database Commands
 
@@ -134,11 +135,14 @@ Challenge code is evaluated using JSR-223 script engine pools:
 
 Pool sizes are configurable via HOCON properties (e.g., `readingbat.scripts.javaPoolSize`).
 
+A production server evaluates every challenge in the background, so that none is slow the first time it is
+opened. A challenge's script is stopped after two minutes.
+
 ## Metrics
 
 ReadingBat exports Prometheus metrics including:
 
-- Content load counts and durations
+- Content load counts, and counts of content builds that failed
 - Language page view counts
 - WebSocket connection metrics
 - Cache size gauges

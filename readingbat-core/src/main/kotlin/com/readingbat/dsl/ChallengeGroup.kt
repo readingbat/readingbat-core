@@ -19,16 +19,9 @@ package com.readingbat.dsl
 
 import com.pambrose.common.util.FileSystemSource
 import com.pambrose.common.util.GitHubRepo
-import com.pambrose.common.util.ensureSuffix
-import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.pathOf
 import com.pambrose.common.util.toDoubleQuoted
 import com.readingbat.common.Constants.CHALLENGE_NOT_FOUND
-import com.readingbat.common.KeyConstants.DIR_CONTENTS_KEY
-import com.readingbat.common.KeyConstants.keyOf
-import com.readingbat.dsl.ContentCaches.dirCache
-import com.readingbat.dsl.GitHubUtils.organizationDirectoryContents
-import com.readingbat.dsl.GitHubUtils.userDirectoryContents
 import com.readingbat.dsl.ReturnType.Runtime
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.challenge.Challenge.Companion.challenge
@@ -74,7 +67,6 @@ class ChallengeGroup<T : Challenge>(
   private val languageName get() = languageType.languageName
   private val repo get() = languageGroup.repo
   private val branchName get() = languageGroup.branchName
-  private val metrics get() = languageGroup.metrics
 
   internal val parsedDescription by lazy { MarkdownParser.toHtml(description) }
   internal val languageType get() = languageGroup.languageType
@@ -84,37 +76,13 @@ class ChallengeGroup<T : Challenge>(
   // Do not use lazy for groupName because namePrefix is assigned late in the process of includes
   val groupName get() = GroupName("${namePrefix.ifBlank { "" }}${groupNameSuffix.value}")
 
-  private fun fetchDirContentsFromDirCache(path: String) =
-    if (isContentCachingEnabled()) {
-      readDirCache(path).apply { logger.debug { """Retrieved "$path" from dir cache""" } }
-    } else {
-      null
-    }
-
-  private fun fetchRemoteFiles(root: GitHubRepo, path: String) =
-    (
-      if (root.ownerType.isUser())
-        root.userDirectoryContents(branchName, path, metrics)
-      else
-        root.organizationDirectoryContents(branchName, path, metrics)
-      ).also {
-        if (isContentCachingEnabled()) {
-          writeDirCache(path, it)
-          logger.info { "Saved to dir cache: ${path.toDoubleQuoted()}" }
-        }
-      }
-
   internal val fileList by lazy {
     repo.let { root ->
       when (root) {
         is GitHubRepo -> {
-          val path = "${srcPath.ensureSuffix("/")}$packageNameAsPath"
-
-          if (isContentCachingEnabled()) {
-            fetchDirContentsFromDirCache(path).let { if (!it.isNullOrEmpty()) it else fetchRemoteFiles(root, path) }
-          } else {
-            fetchRemoteFiles(root, path)
-          }
+          val path = pathOf(srcPath, packageNameAsPath)
+          languageGroup.content.sources.fileNames(RepoRef(root, branchName), path)
+            .also { logger.info { "Found ${it.size} files in $path" } }
         }
 
         is FileSystemSource -> {
@@ -272,15 +240,5 @@ class ChallengeGroup<T : Challenge>(
 
   companion object {
     private val logger = KotlinLogging.logger {}
-
-    private fun dirContentsKey(path: String) = keyOf(DIR_CONTENTS_KEY, md5Of(path))
-
-    /** Reads a cached directory listing using the same composite key the write uses. */
-    internal fun readDirCache(path: String): List<String>? = dirCache[dirContentsKey(path)]?.toList()
-
-    /** Overwrites the cached directory listing so repeated loads don't accumulate duplicates. */
-    internal fun writeDirCache(path: String, files: List<String>) {
-      dirCache[dirContentsKey(path)] = files.toMutableList()
-    }
   }
 }

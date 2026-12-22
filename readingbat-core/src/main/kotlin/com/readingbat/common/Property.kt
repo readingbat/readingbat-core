@@ -307,6 +307,17 @@ sealed class Property(
       initFunc = { setProperty(configValue(it, "false").toBoolean().toString()) },
     )
 
+  /** Minutes between checks of the content's GitHub repos for changes. With 0, they are only checked at startup. */
+  object CONTENT_CHECK_INTERVAL_MINS :
+    Property(
+      propertyValue = "$READINGBAT.$CONTENT.checkIntervalMins",
+      initFunc = {
+        val default = 10
+        val configured = configValue(it, default.toString()).toIntOrNull() ?: default
+        setProperty(EnvVar.CONTENT_CHECK_INTERVAL_MINS.getEnv(configured).coerceAtLeast(0).toString())
+      },
+    )
+
   /**
    * The old switch for the Prometheus agent, read only to stop startup while it is still on: the
    * agent is now configured by the `prometheus-proxy.agent` section (see `PrometheusAgent`).
@@ -469,6 +480,7 @@ sealed class Property(
         SAVE_REQUESTS_ENABLED,
         MULTI_SERVER_ENABLED,
         CONTENT_CACHING_ENABLED,
+        CONTENT_CHECK_INTERVAL_MINS,
         AGENT_ENABLED,
         PINGDOM_BANNER_ID,
         PINGDOM_URL,

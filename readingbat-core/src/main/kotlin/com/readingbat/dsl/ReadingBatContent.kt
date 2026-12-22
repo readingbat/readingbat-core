@@ -80,6 +80,9 @@ class ReadingBatContent {
   private val languageList by lazy { [java, python, kotlin] }
   private val languageMap by lazy { languageList.associateBy { it.languageType } }
 
+  // Where this content's files come from. A content created while another is being loaded shares the other's.
+  internal val sources = ContentSources.currentOrNew()
+
   // contentMap will prevent reading the same content multiple times
   internal val contentMap = ConcurrentHashMap<String, ReadingBatContent>()
   internal val functionInfoMap = ConcurrentHashMap<Int, FunctionInfo>()
@@ -248,16 +251,18 @@ class ReadingBatContent {
     }
 
   internal fun evalContent(contentSource: ContentSource, variableName: String): ReadingBatContent =
-    // Catch exceptions so that remote code does not bring down the server
+    // Catch exceptions so that remote code does not bring down the server. The failure is recorded for the content
+    // loader, which must not take the empty content returned here for what the source really holds.
     runCatching {
       val src = contentSource.source
       contentMap.computeIfAbsent(src) {
         logger.info { "Computing contentMap element for $src" }
-        val dslCode = readContentDsl(contentSource)
-        evalContentDsl(src, variableName, dslCode)
+        val dslCode = readContentDsl(contentSource, sources)
+        sources.whileCurrent { evalContentDsl(src, variableName, dslCode) }
       }
     }.getOrElse { e ->
       logger.error(e) { "While evaluating content source: ${contentSource.source.ifEmpty { "<local>" }}" }
+      sources.failures += e
       ReadingBatContent()
     }
 
