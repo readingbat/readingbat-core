@@ -23,6 +23,7 @@ import com.readingbat.dsl.ReturnType.FloatArrayType
 import com.readingbat.dsl.ReturnType.FloatType
 import com.readingbat.dsl.ReturnType.IntArrayType
 import com.readingbat.dsl.ReturnType.StringArrayType
+import com.readingbat.dsl.ReturnType.StringListType
 import com.readingbat.dsl.readingBatContent
 
 object TestData {
@@ -66,6 +67,8 @@ object TestData {
           packageName = "com.readingbat.testcontent"
 
           challenge("StringArrayKtTest1") { returnType = StringArrayType }
+          challenge("StringListKtTest1") { returnType = StringListType }
+          challenge("StringListKtTest2") { returnType = StringListType }
         }
       }
     }.apply { validate() }
