@@ -72,7 +72,14 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   and `dbclean` run Flyway's Gradle plugin on the database that `make run` would use (`configureMigrations()` in the
   root `build.gradle.kts`). The plugin finds the JDBC driver and Flyway's PostgreSQL support only on the root
   `buildscript` classpath. The server never applies migrations itself.
-- Running the server requires PostgreSQL locally (Docker setup in README.md). The tests do not: `TestDatabase` starts
+- `make db-start` starts PostgreSQL 18 in a `readingbat` container on `localhost:5432`, with its data in
+  `~/docker/volumes/readingbat-18`, and creates and migrates its database. `make db-reset` drops that database and
+  creates it again, and `make db-stop` stops the container. **`db-start` names its database with `-Dflyway.url` on
+  Gradle's command line; keep it that way.** Anything weaker, such as `-P`, loses to `FLYWAY_URL`, and without it the
+  migrations go to whatever `DBMS_URL` names in `secrets/secrets.env`, which can be production's.
+- **`flywayClean` runs only on `localhost:5432`, and not while any Flyway setting comes from outside the build**
+  (`FLYWAY_*`, `flyway.*`), since those win over the build's own and can name another database.
+- Running the server requires PostgreSQL locally (`make db-start`). The tests do not: `TestDatabase` starts
   a PostgreSQL 17 container through Testcontainers 2.x, so they need only a running Docker daemon — no Docker API pin,
   Ryuk left on, and no database service in CI. `docs/TEST_CONTAINERS_DOCKER_SETUP.md` covers troubleshooting.
 - **The JDBC driver is the PostgreSQL driver (`org.postgresql.Driver`, `jdbc:postgresql:` URLs).** 3.6.0 dropped

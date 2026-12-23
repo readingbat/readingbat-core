@@ -79,25 +79,25 @@ readingbat-core/
    cd readingbat-core
    ```
 
-2. **Start PostgreSQL with Docker**
+2. **Start the local database**
    ```bash
-   mkdir -p $HOME/docker/volumes/postgres
-   docker run --rm --name pg-docker -e POSTGRES_PASSWORD=docker -e POSTGRES_DB=readingbat -d -p 5432:5432 \
-     -v $HOME/docker/volumes/postgres:/var/lib/postgresql/data postgres:17
+   make db-start
    ```
 
-3. **Setup database**
-   ```bash
-   make dbmigrate  # or ./gradlew flywayMigrate
-   ```
+   This starts PostgreSQL 18 in a Docker container named `readingbat`, on `localhost:5432`, with its data in
+   `~/docker/volumes/readingbat-18`. It creates the `readingbat` database if it is missing, and applies any new
+   migrations. Set `DBMS_PASSWORD=docker` for `make run`; the other `DBMS_*` defaults already name this database.
+   - `make db-stop` stops the container and keeps the data.
+   - `make db-reset` drops the database and creates it again, migrated. Its data is lost.
+   - If another container uses port 5432, run `make db-start DB_PORT=5434`, say, and set `DBMS_URL` to match.
 
-4. **Build and run**
+3. **Build and run**
    ```bash
    make build    # or ./gradlew build -xtest
    make run      # or ./gradlew run
    ```
 
-5. **Open browser**
+4. **Open browser**
    Navigate to `http://localhost:8080`
 
 ### Environment Configuration
@@ -151,15 +151,19 @@ make coverage-packages  # Per-package coverage breakdown from the XML report
 ### Database Operations
 
 ```bash
+make db-start       # Start the local PostgreSQL container, and create and migrate its database
+make db-stop        # Stop it, keeping its data
+make db-reset       # Drop its database and create it again, migrated
 make dbmigrate      # Run database migrations
 make dbinfo         # Show migration status
 make dbclean        # Drop all objects in the database on localhost:5432 via Flyway
 make dbvalidate     # Validate applied migrations against scripts
 ```
 
-They use the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in `secrets/secrets.env` or the
-shell, and without them the one from step 2 above. `make dbclean` refuses any address but `localhost:5432`, since
-another port can be a tunnel to production.
+The first three work only on the local container, whatever `DBMS_URL` says. The others use the database that
+`DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in `secrets/secrets.env` or the shell, and without them the
+local one. `make dbclean` refuses any address but `localhost:5432`, since another port can be a tunnel to production,
+and refuses to run while a `FLYWAY_*` variable or `flyway.*` property is set, since those can name another database.
 
 ### Running & Deployment
 

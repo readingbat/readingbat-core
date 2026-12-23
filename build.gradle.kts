@@ -312,7 +312,8 @@ fun Project.secretsEnv(): Provider<Map<String, String>> =
   }
 
 // The flyway* tasks, which the Makefile's db targets run. They use the database that `make run` would: the server's
-// variables, from secrets.env or else the shell, and then its defaults, with the password README.md gives PostgreSQL.
+// variables, from secrets.env or else the shell, and then its defaults, with the password that `make db-start` gives
+// PostgreSQL.
 fun Project.configureMigrations() {
   apply {
     plugin(flywayLib)
@@ -324,6 +325,12 @@ fun Project.configureMigrations() {
     secrets[name] ?: providers.environmentVariable(name).getOrElse(default)
 
   val jdbcUrl = setting("DBMS_URL", "jdbc:postgresql://localhost:5432/readingbat")
+  val outsideSettings =
+    listOf(
+      providers.environmentVariablesPrefixedBy("FLYWAY_"),
+      providers.gradlePropertiesPrefixedBy("flyway."),
+      providers.systemPropertiesPrefixedBy("flyway."),
+    )
 
   extensions.configure<FlywayExtension> {
     url = jdbcUrl
@@ -332,9 +339,12 @@ fun Project.configureMigrations() {
     locations = arrayOf("filesystem:$projectDir/src/main/resources/db/migration")
     // The migrations are plain SQL files, so there is no need to build and search the module's classpath
     configurations = emptyArray()
-    // flywayClean drops everything in the database, so it runs only on the one README.md sets up. Another port of
+    // flywayClean drops everything in the database, so it runs only on the one `make db-start` sets up. Another port of
     // localhost can be a tunnel to production, and a socketFactory parameter can connect anywhere, whatever the host is.
-    cleanDisabled = !Regex("""jdbc:postgresql://(localhost|127\.0\.0\.1)(:5432)?/[^?]*""").matches(jdbcUrl)
+    // Flyway takes its settings from outside the build over these, and several can name another database (FLYWAY_URL,
+    // FLYWAY_CONFIG_FILES, flyway.url), so it doesn't run with any of them set.
+    cleanDisabled = outsideSettings.any { it.get().isNotEmpty() } ||
+      !Regex("""jdbc:postgresql://(localhost|127\.0\.0\.1)(:5432)?/[^?]*""").matches(jdbcUrl)
   }
 
   tasks.withType<AbstractFlywayTask>().configureEach {

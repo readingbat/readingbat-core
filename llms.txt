@@ -95,6 +95,7 @@ Extensive use of Kotlin `@JvmInline value class` for type safety: LanguageName, 
 - Workflow audit: `make zizmor` runs zizmor over `.github/` (online audits when `GH_TOKEN` or the gh CLI provides a token); the `zizmor` workflow uploads the same findings to code scanning. Actions are pinned to commit SHAs, which Dependabot (`.github/dependabot.yml`) bumps weekly. CodeQL runs as code scanning's default setup, not as a workflow
 - Format: `./gradlew formatKotlinMain formatKotlinTest`
 - Coverage: `make coverage` (HTML), `./gradlew koverXmlReport` (CI/Codecov), `make coverage-verify` (thresholds), `make coverage-packages` (per-package breakdown via `scripts/coverage_packages.py`). Kover instruments every `Test` task and its agent holds every classloader it sees, so never measure memory under `./gradlew test` — script evaluation appears to leak ~1 MB per Kotlin eval there and does not in production
+- Local DB: `make db-start` starts a PostgreSQL 18 container on `localhost:5432` and creates and migrates its `readingbat` database; `make db-stop` keeps its data, `make db-reset` drops it
 - DB migrate: `make dbmigrate` (also `make dbinfo`, `make dbclean`, `make dbvalidate`)
 - Docs site: `make site` serves it with zensical (config in `website/readingbat-core/zensical.toml`, which must name extensions as `zensical.extensions.*` — zensical remaps Material's `material.extensions.*` only in YAML configs)
 

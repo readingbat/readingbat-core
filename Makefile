@@ -2,7 +2,7 @@
         ci ci-css ci-build ci-docs remote-tests \
         coverage coverage-html coverage-xml coverage-log \
         coverage-verify coverage-open coverage-packages coverage-clean \
-        dbinfo dbclean dbmigrate dbvalidate lint detekt detekt-baseline zizmor \
+        db-start db-stop db-reset _db-up dbinfo dbclean dbmigrate dbvalidate lint detekt detekt-baseline zizmor \
         depends versions versions-all kdocs check-site upgrade-site upgrade-wrapper \
         clean-docs site \
         publish-local publish-local-snapshot publish-snapshot publish-maven-central \
@@ -165,6 +165,93 @@ coverage-clean: ## Remove coverage reports and test results
 remote-tests: ## Run Playwright endpoint tests against readingbat.com
 	TEST_BASE_URL=https://readingbat.com ./gradlew :readingbat-core:test --tests "PlaywrightEndpointTest"
 
+# The local PostgreSQL instance, for make run and the Flyway targets below: their defaults name this port, user and
+# database, and the Flyway targets' this password, which make run needs as DBMS_PASSWORD. Override any of these, e.g.
+# `make db-start DB_PORT=5434`, and set DBMS_URL to match. The image is the release production runs. Published on
+# localhost only, since the password is in this file. The data directory names the release because no other can open its
+# files: an older setup can have PostgreSQL 17's in ~/docker/volumes/readingbat.
+DB_CONTAINER ?= readingbat
+DB_IMAGE     ?= postgres:18
+DB_USER      ?= postgres
+DB_PASSWORD  ?= docker
+DB_NAME      ?= readingbat
+DB_PORT      ?= 5432
+DB_DATA_DIR  ?= $(HOME)/docker/volumes/$(DB_CONTAINER)-18
+
+# Only a -D on Gradle's command line wins over everything else that can name Flyway's database: DBMS_URL in
+# secrets/secrets.env or the shell, which can be production's, FLYWAY_URL, and flyway.url as a Gradle or JVM property.
+# With -P, FLYWAY_URL won.
+db-start: _db-up ## Start the local PostgreSQL instance, create the readingbat database if it is missing, and migrate it
+	@if ! docker exec $(DB_CONTAINER) psql -U $(DB_USER) -tAc \
+			"SELECT 1 FROM pg_database WHERE datname = '$(DB_NAME)'" | grep -qx 1; then \
+		docker exec $(DB_CONTAINER) createdb -U $(DB_USER) $(DB_NAME) || exit 1; \
+		echo "Created $(DB_NAME)"; \
+	fi
+	@./gradlew -q flywayMigrate -Dflyway.url=jdbc:postgresql://localhost:$(DB_PORT)/$(DB_NAME) \
+		-Dflyway.user=$(DB_USER) -Dflyway.password=$(DB_PASSWORD)
+	@echo "Postgres ready: jdbc:postgresql://localhost:$(DB_PORT)/$(DB_NAME) (user $(DB_USER), password $(DB_PASSWORD))"
+
+db-reset: _db-up ## Drop the local readingbat database and create it again, migrated (its data is lost)
+	@docker exec $(DB_CONTAINER) dropdb -U $(DB_USER) --if-exists --force $(DB_NAME) && echo "Dropped $(DB_NAME)"
+	@$(MAKE) --no-print-directory db-start
+
+db-stop: ## Stop the local PostgreSQL instance (its data is kept; make db-start starts it again)
+	@if docker container inspect $(DB_CONTAINER) >/dev/null 2>&1; then \
+		docker stop $(DB_CONTAINER) >/dev/null && echo "Stopped $(DB_CONTAINER); make db-start starts it again"; \
+	else \
+		echo "No $(DB_CONTAINER) container to stop"; \
+	fi
+
+# Starts DB_CONTAINER, creating it the first time, and waits until it takes connections. It refuses while another
+# container publishes DB_PORT, or runs on DB_DATA_DIR: two servers on one data directory corrupt it.
+# Docker fixes a container's image, port and mounts when it creates it, and docker start keeps them, so a container made
+# with another DB_IMAGE, DB_PORT or DB_DATA_DIR is removed and created again. Its data is in the directory it mounted,
+# which is kept.
+_db-up:
+	@for c in $$(docker ps --format '{{.Names}}'); do \
+		[ "$$c" != "$(DB_CONTAINER)" ] || continue; \
+		if docker port "$$c" | grep -q ":$(DB_PORT)$$"; then \
+			echo "ERROR: $$c publishes port $(DB_PORT). Stop it, or run make db-start DB_PORT=<port> and set DBMS_URL to match" >&2; \
+			exit 1; \
+		fi; \
+		if docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$$c" | grep -qxF "$(DB_DATA_DIR)"; then \
+			echo "ERROR: $$c is running on $(DB_DATA_DIR). Stop it first: two servers on one data directory corrupt it" >&2; \
+			exit 1; \
+		fi; \
+	done
+	@want="$(DB_IMAGE) 127.0.0.1:$(DB_PORT) $(DB_DATA_DIR)"; \
+	if docker container inspect $(DB_CONTAINER) >/dev/null 2>&1; then \
+		made=$$(docker inspect --format \
+			'{{.Config.Image}} {{range .HostConfig.PortBindings}}{{range .}}{{.HostIp}}:{{.HostPort}}{{end}}{{end}} {{range .Mounts}}{{.Source}}{{end}}' \
+			$(DB_CONTAINER)) || exit 1; \
+		if [ "$$made" != "$$want" ]; then \
+			printf '%s was made with\n  %s\nso it is made again with\n  %s\n' "$(DB_CONTAINER)" "$$made" "$$want"; \
+			docker stop $(DB_CONTAINER) >/dev/null && docker rm $(DB_CONTAINER) >/dev/null || exit 1; \
+		fi; \
+	fi
+	@if docker container inspect $(DB_CONTAINER) >/dev/null 2>&1; then \
+		docker start $(DB_CONTAINER) >/dev/null || exit 1; \
+	else \
+		mkdir -p "$(DB_DATA_DIR)" && \
+		docker run -d --name $(DB_CONTAINER) \
+			-e POSTGRES_USER=$(DB_USER) -e POSTGRES_PASSWORD=$(DB_PASSWORD) \
+			-p 127.0.0.1:$(DB_PORT):5432 -v "$(DB_DATA_DIR):/var/lib/postgresql" \
+			--restart unless-stopped $(DB_IMAGE) >/dev/null || exit 1; \
+	fi
+	@# Probe over TCP: the image's first-run init server listens only on the socket, then restarts.
+	@tries=0; \
+	until docker exec $(DB_CONTAINER) pg_isready -q -h 127.0.0.1 -U $(DB_USER) 2>/dev/null; do \
+		tries=$$((tries + 1)); \
+		if [ $$tries -ge 60 ]; then \
+			echo "ERROR: $(DB_CONTAINER) took no connections within a minute. Its log ends:" >&2; \
+			docker logs --tail 20 $(DB_CONTAINER) >&2; \
+			exit 1; \
+		fi; \
+		sleep 1; \
+	done
+
+# These use the database that DBMS_URL, DBMS_USERNAME and DBMS_PASSWORD name, in secrets/secrets.env or the shell, and
+# make db-start's without them.
 dbinfo: ## Show Flyway migration status
 	./gradlew flywayInfo
 
