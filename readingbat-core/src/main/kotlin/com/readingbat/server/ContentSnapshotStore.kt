@@ -17,6 +17,7 @@
 
 package com.readingbat.server
 
+import com.pambrose.common.exposed.readonlyTx
 import com.pambrose.common.exposed.upsert
 import com.readingbat.common.nowInstant
 import com.readingbat.dsl.ContentSnapshot
@@ -51,7 +52,7 @@ internal interface ContentSnapshotStore {
 internal class DbmsSnapshotStore(private val site: String) : ContentSnapshotStore {
   override fun load(): ContentSnapshot? =
     attempt("read") {
-      transaction {
+      readonlyTx {
         ContentSnapshotsTable
           .select(formatVersion, snapshotJson)
           .where { siteKey eq site }

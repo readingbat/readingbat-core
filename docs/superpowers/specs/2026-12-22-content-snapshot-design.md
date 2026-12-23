@@ -63,7 +63,8 @@ every 10 min / admin reset ─ commits, Content.kt, core version all unchanged? 
   listing plus one raw download per challenge; that is ~435 anonymous requests in a first build, which could be
   rate-limited.
 - **`ContentSources`** (`dsl/`) belongs to one `ReadingBatContent` and the contents it includes. It reads each repo at
-  one commit and records the includes that failed, which `evalContent` otherwise logs and replaces with empty content.
+  one commit, records the includes that failed, which `evalContent` otherwise logs and replaces with empty content, and
+  holds the one cache of evaluated challenges that all of them share.
 - **`ContentSnapshot`** (`dsl/`) is the serializable model, with conversions both ways. Each evaluated challenge has a
   key made of everything its answers depend on: core version, language, name, path, declared return type, DSL
   description, and source. A matching key reuses the stored answers.

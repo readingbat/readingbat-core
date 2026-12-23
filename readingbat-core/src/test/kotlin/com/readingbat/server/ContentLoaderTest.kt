@@ -17,7 +17,6 @@
 
 package com.readingbat.server
 
-import com.readingbat.dsl.ChallengeSnapshot
 import com.readingbat.dsl.ContentSnapshot
 import com.readingbat.dsl.ContentSources
 import com.readingbat.dsl.FakeRepoReader
@@ -26,7 +25,6 @@ import com.readingbat.dsl.GitHubTestContent.JAVA_DIR
 import com.readingbat.dsl.GitHubTestContent.KOTLIN_DIR
 import com.readingbat.dsl.GitHubTestContent.PYTHON_DIR
 import com.readingbat.dsl.ReadingBatContent
-import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestSupport.initTestProperties
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
@@ -38,7 +36,6 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import java.io.File
@@ -75,15 +72,24 @@ class ContentLoaderTest : StringSpec() {
   }
 
   private inner class Server(
-    val reader: FakeRepoReader = reader(),
-    val store: FakeStore? = FakeStore(),
+    val store: FakeStore = FakeStore(),
+    isCaching: Boolean = true,
     coreVersion: String = "1.0",
     checkInterval: Duration = Duration.ZERO,
   ) {
     val served: MutableList<ReadingBatContent> = []
+    val reader: FakeRepoReader = reader()
     val time = TestTimeSource()
     val loader =
-      ContentLoader(siteFile.path, "content", store, reader, coreVersion, checkInterval, time) { served += it }
+      ContentLoader(
+        siteFile.path,
+        "content",
+        store.takeIf { isCaching },
+        reader,
+        coreVersion,
+        checkInterval,
+        time,
+      ) { served += it }
   }
 
   private fun reader() =
@@ -95,14 +101,11 @@ class ContentLoaderTest : StringSpec() {
   private fun javaFiles(content: String = INCLUDED_DSL) =
     GitHubTestContent.files.filterKeys { it.startsWith(JAVA_DIR) } + ("src/main/kotlin/Content.kt" to content)
 
-  private fun ReadingBatContent.challenges(): List<Challenge> =
-    languages.flatMap { it.challengeGroups }.flatMap { it.challenges }
-
-  private fun ReadingBatContent.names() = challenges().map { it.challengeName.value }
+  private fun ReadingBatContent.names() = allChallenges.map { it.challengeName.value }
 
   /** The names of the challenges whose answers were computed rather than stored. */
   private suspend fun ReadingBatContent.computed() =
-    challenges().filter { STORED !in it.functionInfo().correctAnswers }.map { it.challengeName.value }
+    allChallenges.filter { STORED !in it.functionInfo().correctAnswers }.map { it.challengeName.value }
 
   private var storedOnce: ContentSnapshot? = null
 
@@ -110,14 +113,11 @@ class ContentLoaderTest : StringSpec() {
   private suspend fun storedContent() =
     storedOnce ?: Server().run {
       loader.start()
-      store?.stored.shouldNotBeNull().withStoredAnswers().also { storedOnce = it }
+      store.stored.shouldNotBeNull().withStoredAnswers().also { storedOnce = it }
     }
 
   private fun ContentSnapshot.withStoredAnswers() =
     mapChallenges { c -> c.copy(evaluated = c.evaluated?.copy(answers = c.evaluated.answers.map { STORED })) }
-
-  private fun ContentSnapshot.mapChallenges(change: (ChallengeSnapshot) -> ChallengeSnapshot) =
-    copy(groups = groups.map { it.copy(challenges = it.challenges.map(change)) })
 
   init {
     beforeEach {
@@ -131,8 +131,8 @@ class ContentLoaderTest : StringSpec() {
         served shouldHaveSize 1
         served.single().names() shouldContainExactly ALL
         served.single().functionInfoMap.size shouldBe ALL.size
-        store?.saved.orEmpty().map { it.evaluatedCount } shouldContainExactly [0, ALL.size]
-        loader.snapshot shouldBe store?.stored
+        store.saved.map { it.evaluatedCount } shouldContainExactly [0, ALL.size]
+        served.single().origin?.built shouldBe store.stored?.built
         reader.filesCalls shouldBe 2
       }
     }
@@ -146,7 +146,7 @@ class ContentLoaderTest : StringSpec() {
         served.single().computed().shouldBeEmpty()
         reader.filesCalls shouldBe 0
         reader.filesRead.shouldBeEmpty()
-        store?.saved.orEmpty().shouldBeEmpty()
+        store.saved.shouldBeEmpty()
       }
     }
 
@@ -158,8 +158,8 @@ class ContentLoaderTest : StringSpec() {
         loader.check()
         served shouldHaveSize 2
         served.last().computed() shouldContainExactly ["float_test"]
-        store?.stored?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
-        store?.saved.orEmpty() shouldHaveSize 1
+        store.stored?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
+        store.saved shouldHaveSize 1
 
         loader.check()
         served shouldHaveSize 2
@@ -185,13 +185,22 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
+    "a repo that the content no longer uses isn't checked any more" {
+      with(Server(store = FakeStore(storedContent()))) {
+        siteFile.writeText(SITE_DSL.lines().filterNot { "GitHubContent" in it }.joinToString("\n"))
+        loader.start()
+        served.last().names() shouldContainExactly ALL - "StringListTest1"
+        store.stored?.commits.orEmpty().map { it.repo } shouldContainExactly [site]
+      }
+    }
+
     "a new version of core serves the stored answers until it has computed its own" {
       with(Server(store = FakeStore(storedContent()), coreVersion = "2.0")) {
         loader.start()
         served shouldHaveSize 2
         served.first().computed().shouldBeEmpty()
         served.last().computed() shouldContainExactly ALL
-        store?.stored?.coreVersion shouldBe "2.0"
+        store.stored?.coreVersion shouldBe "2.0"
       }
     }
 
@@ -209,7 +218,7 @@ class ContentLoaderTest : StringSpec() {
         loader.check()
         reader.filesCalls shouldBe 4
         served shouldHaveSize 1
-        store?.saved.orEmpty().shouldBeEmpty()
+        store.saved.shouldBeEmpty()
 
         reader.push(included, "java3", javaFiles())
         loader.check()
@@ -237,12 +246,12 @@ class ContentLoaderTest : StringSpec() {
       with(Server()) {
         reader.failure = IOException("GitHub is down")
         loader.start()
-        store?.saved.orEmpty().shouldBeEmpty()
+        store.saved.shouldBeEmpty()
 
         reader.failure = null
         loader.check()
         served.last().names() shouldContainExactly ALL
-        store?.stored?.evaluatedCount shouldBe ALL.size
+        store.stored?.evaluatedCount shouldBe ALL.size
       }
     }
 
@@ -251,14 +260,14 @@ class ContentLoaderTest : StringSpec() {
         reader.push(included, "java2", javaFiles("this is not Kotlin"))
         loader.start()
         served.single().names() shouldContainExactly ALL - "StringListTest1"
-        store?.saved.orEmpty().shouldBeEmpty()
+        store.saved.shouldBeEmpty()
 
         reader.push(included, "java3", javaFiles())
         loader.check()
         served shouldHaveSize 2
         served.last().names() shouldContainExactly ALL
         // Saved, and so served, before the challenges are evaluated: until then the site is missing content
-        store?.saved.orEmpty().map { it.evaluatedCount } shouldContainExactly [0, ALL.size]
+        store.saved.map { it.evaluatedCount } shouldContainExactly [0, ALL.size]
       }
     }
 
@@ -268,7 +277,7 @@ class ContentLoaderTest : StringSpec() {
         loader.rebuild("")
         served shouldHaveSize 2
         served.last().computed() shouldContainExactly ALL
-        store?.stored?.challenges.orEmpty().none { STORED in it.evaluated?.answers.orEmpty() } shouldBe true
+        store.stored?.challenges.orEmpty().none { STORED in it.evaluated?.answers.orEmpty() } shouldBe true
       }
     }
 
@@ -277,7 +286,7 @@ class ContentLoaderTest : StringSpec() {
       with(Server(store = FakeStore(partial))) {
         loader.start()
         served shouldHaveSize 1
-        store?.stored?.evaluatedCount shouldBe ALL.size
+        store.stored?.evaluatedCount shouldBe ALL.size
         served.single().computed() shouldContainExactly ["float_test"]
       }
     }
@@ -291,11 +300,11 @@ class ContentLoaderTest : StringSpec() {
         )
         with(Server()) {
           loader.start()
-          store?.stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name } shouldContainExactly
+          store.stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name } shouldContainExactly
             ["InfiniteLoop"]
-          val saves = store?.saved.orEmpty().size
+          val saves = store.saved.size
           loader.check()
-          store?.saved.orEmpty() shouldHaveSize saves
+          store.saved shouldHaveSize saves
         }
       } finally {
         ScriptPools.scriptTimeout = limit
@@ -309,8 +318,8 @@ class ContentLoaderTest : StringSpec() {
         loader.start()
         served.last().names() shouldContainExactly ["float_test"]
         served.last().functionInfoMap.size shouldBe 1
-        store?.stored.shouldBeNull()
-        loader.snapshot.shouldBeNull()
+        store.stored.shouldBeNull()
+        served.last().origin.shouldBeNull()
 
         val calls = served.size
         loader.check()
@@ -319,10 +328,11 @@ class ContentLoaderTest : StringSpec() {
     }
 
     "without a store, content is loaded and evaluated as it is served" {
-      with(Server(store = null)) {
+      with(Server(isCaching = false)) {
         loader.start()
         served.single().names() shouldContainExactly ALL
-        served.single().challenges().forEach { it.functionInfo().correctAnswers.shouldNotBeEmpty() }
+        served.single().functionInfoMap.size shouldBe ALL.size
+        store.saved.shouldBeEmpty()
         loader.deleteStored() shouldBe false
       }
     }
@@ -345,7 +355,7 @@ class ContentLoaderTest : StringSpec() {
         reader.push(site, "site2", GitHubTestContent.files + ("$KOTLIN_DIR/unused.txt" to "x"))
         eventually(1.minutes) { served shouldHaveSize 2 }
         job.cancelAndJoin()
-        loader.snapshot shouldNotBe null
+        served.last().origin?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
       }
     }
   }

@@ -28,9 +28,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import org.kohsuke.github.GHFileNotFoundException
+import org.kohsuke.github.GHRepository
 import org.kohsuke.github.GitHub
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -88,6 +90,9 @@ internal object GitHubReader : RepoReader {
       }
   }
 
+  // Getting a repo is an API call of its own
+  private val repos = ConcurrentHashMap<String, GHRepository>()
+
   // github-api sets no timeout of its own, and the content loader makes these calls one at a time, so a call that
   // hung would stop every later check for new content.
   private val CALL_TIMEOUT = 1.minutes
@@ -95,14 +100,16 @@ internal object GitHubReader : RepoReader {
   // Far above any challenge or DSL file. It keeps jars and images out of memory.
   private const val MAX_FILE_BYTES = 1_000_000
 
+  private fun find(repo: RepoRef) = repos.computeIfAbsent(repo.fullName) { github.getRepository(it) }
+
   override fun headSha(repo: RepoRef): String =
     timed("Reading the head of $repo") {
-      val ghRepo = github.getRepository(repo.fullName)
       try {
-        ghRepo.getRef("heads/${repo.branchName}").`object`.sha
+        find(repo).getRef("heads/${repo.branchName}").`object`.sha
       } catch (e: GHFileNotFoundException) {
-        // Not a branch: branchName can also name a tag
-        ghRepo.getCommit(repo.branchName).shA1
+        // Not a branch: branchName can also name a tag. A GHRepository remembers the commit it found for a name, so a
+        // tag that has moved needs a new one.
+        github.getRepository(repo.fullName).getCommit(repo.branchName).shA1
       }
     }
 
@@ -113,7 +120,7 @@ internal object GitHubReader : RepoReader {
       val (files, dur) =
         measureTimedValue {
           timed("Downloading $commit") {
-            github.getRepository(commit.repo.fullName).readZip({ unzip(it) }, commit.sha)
+            find(commit.repo).readZip({ unzip(it) }, commit.sha)
           }
         }
       logger.info { "Downloaded ${files.size} files of $commit in $dur" }

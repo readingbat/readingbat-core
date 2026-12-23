@@ -34,7 +34,6 @@ import com.readingbat.pages.PageUtils.bodyTitle
 import com.readingbat.pages.PageUtils.displayMessage
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
-import com.readingbat.server.ReadingBatServer
 import com.readingbat.server.ServerUtils.queryParam
 import io.ktor.server.routing.RoutingContext
 import kotlinx.html.BODY
@@ -131,18 +130,15 @@ internal object AdminPage {
 
   /** Adds a row for each fact about where [content] came from and how much of it has been evaluated. */
   internal fun TABLE.contentStatusRows(content: ReadingBatContent) {
-    val snapshot = ReadingBatServer.contentLoader?.snapshot
-    val challengeCnt = content.languages.flatMap { it.challengeGroups }.sumOf { it.challenges.size }
-
     fun row(name: String, value: String) =
       tr {
         td { +name }
         td { +value }
       }
 
-    row("Challenges:", challengeCnt.toString())
+    row("Challenges:", content.allChallenges.size.toString())
     row("Challenges evaluated:", content.functionInfoMap.size.toString())
-    row("Content built:", snapshot?.built?.toString() ?: "Not stored in the DBMS")
-    snapshot?.commits.orEmpty().forEach { row("${it.repo}:", it.sha) }
+    row("Content built:", content.origin?.built?.toString() ?: "Not stored in the DBMS")
+    content.origin?.commits.orEmpty().forEach { row("${it.repo}:", it.sha) }
   }
 }

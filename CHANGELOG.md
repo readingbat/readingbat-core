@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- With stored content, "Reset Challenges Cache" and the `sources_cache_size` metric cover the challenges of included repos, whose answers were cached where neither looked
+- "Reset Challenges Cache" and the `sources_cache_size` metric cover the challenges of included repos, whose answers were cached where neither looked
 
 ## [3.8.0] - 2026-12-20
 

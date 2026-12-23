@@ -19,6 +19,7 @@ package com.readingbat.server
 
 import com.pambrose.common.util.FileSource
 import com.pambrose.common.util.md5Of
+import com.pambrose.common.util.runCatchingCancellable
 import com.readingbat.BuildConfig
 import com.readingbat.dsl.ChallengeSnapshot
 import com.readingbat.dsl.ContentSnapshot
@@ -32,12 +33,10 @@ import com.readingbat.dsl.agentLaunchId
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.evalContentDsl
 import com.readingbat.dsl.evaluated
-import com.readingbat.dsl.readContentDsl
 import com.readingbat.dsl.toSnapshot
 import com.readingbat.server.ReadingBatServer.metrics
 import com.readingbat.server.ServerUtils.logToShim
 import io.github.oshai.kotlinlogging.KotlinLogging
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,22 +67,20 @@ internal class ContentLoader(
   private val store: ContentSnapshotStore?,
   private val reader: RepoReader = GitHubReader,
   private val coreVersion: String = BuildConfig.CORE_VERSION,
-  private val checkInterval: Duration = Duration.ZERO,
+  private val checkInterval: Duration,
   private val timeSource: TimeSource = TimeSource.Monotonic,
   private val serve: (ReadingBatContent) -> Unit,
 ) {
   // Held while content is loaded, checked, or built, so the fields below need no other protection
   private val mutex = Mutex()
   private var content: ReadingBatContent? = null
+
+  // What the content was restored from, or null if it wasn't
+  private var snapshot: ContentSnapshot? = null
   private var lastFailure: FailedBuild? = null
 
   // The keys of challenges that can't be evaluated, so that they aren't tried again at every check
   private val unevaluable: MutableSet<String> = mutableSetOf()
-
-  /** The snapshot of the content being served, or null if it has none. */
-  @Volatile
-  var snapshot: ContentSnapshot? = null
-    private set
 
   /** Loads the content, and then checks it for changes until cancelled. */
   suspend fun run() {
@@ -97,11 +94,7 @@ internal class ContentLoader(
   // An exception that got out of run() would stop every later check, and leave a server that was still starting on
   // the loading page with nothing to say why
   private suspend fun logFailure(block: suspend () -> Unit) {
-    runCatching { block() }
-      .onFailure { e ->
-        if (e is CancellationException) throw e
-        logger.error(e) { "Content load failed" }
-      }
+    runCatchingCancellable { block() }.onFailure { e -> logger.error(e) { "Content load failed" } }
   }
 
   /** Serves the stored content and then checks it for changes, or builds the content if none is stored. */
@@ -124,7 +117,10 @@ internal class ContentLoader(
   suspend fun rebuild(logId: String) {
     if (mutex.isLocked)
       log("Waiting for the content to finish loading", logId)
-    mutex.withLock { build(reuseAnswers = false, logId = logId) }
+    mutex.withLock {
+      unevaluable.clear()
+      build(previous = null, logId = logId)
+    }
   }
 
   /** Deletes the stored content, so that the next start builds it. The content being served stays. */
@@ -161,29 +157,34 @@ internal class ContentLoader(
   private fun ContentSnapshot.isCurrent(dslHash: String, heads: List<RepoCommit>) =
     coreVersion == this@ContentLoader.coreVersion && this.dslHash == dslHash && heads.containsAll(commits)
 
-  /** Builds the content from the commits in [heads], and from the newest commit of any other repo it uses. */
-  private suspend fun build(heads: List<RepoCommit> = [], reuseAnswers: Boolean = true, logId: String = "") {
+  /**
+   * Builds the content from the commits in [heads], and from the newest commit of any other repo it uses. A challenge
+   * that hasn't changed since [previous] keeps the answers it has there.
+   */
+  private suspend fun build(
+    heads: List<RepoCommit> = [],
+    previous: ContentSnapshot? = snapshot,
+    logId: String = "",
+  ) {
     log("Loading content using $variableName in $dslFileName", logId)
     val start = timeSource.markNow()
     val sources = ContentSources(reader, heads, pinned = store != null)
-    var loaded: ReadingBatContent? = null
+    val loaded =
+      runCatching { evalContentDsl(FileSource(dslFileName), variableName, sources).apply { clearContentMap() } }
 
-    runCatching {
-      loaded = evalDsl(sources)
-      if (store != null)
-        sources.failures.firstOrNull()?.let { throw IllegalStateException("Unable to load all of the content", it) }
-      checkNotNull(loaded).toSnapshot(coreVersion, dslHash())
+    loaded.mapCatching {
+      if (store == null) null else it.toSnapshot(coreVersion, dslHash())
     }.onSuccess { built ->
       lastFailure = null
-      if (store == null || built == null)
-        serveUnstored(checkNotNull(loaded), logId)
+      if (built == null)
+        serveUnstored(loaded.getOrThrow(), logId)
       else
-        serveStored(built, sources, reuseAnswers, logId)
+        serveStored(built.withAnswersFrom(previous), sources, logId)
       log("Loaded content using $variableName in $dslFileName in ${start.elapsedNow().inWholeSeconds}s", logId)
     }.onFailure { e ->
       metrics.contentBuildFailedCount.labelValues(agentLaunchId()).inc()
       lastFailure = FailedBuild(runCatching { dslHash() }.getOrDefault(""), sources.commits, e.isTransient())
-      val partial = loaded
+      val partial = loaded.getOrNull()
       if (content != null) {
         logger.error(e) { "Content load failed; still serving the previous content" }
       } else if (partial != null) {
@@ -196,11 +197,6 @@ internal class ContentLoader(
     }
   }
 
-  private fun evalDsl(sources: ContentSources) =
-    sources
-      .whileCurrent { evalContentDsl(dslFileName, variableName, readContentDsl(FileSource(dslFileName), sources)) }
-      .apply { clearContentMap() }
-
   private fun dslHash() = md5Of(FileSource(dslFileName).content)
 
   /** Serves content that can't be stored, and then loads its challenges, so that none is slow on its first use. */
@@ -209,15 +205,13 @@ internal class ContentLoader(
     store?.delete()
     serve(null, loaded)
     if (loaded.cacheChallenges) {
-      val challenges = loaded.languages.flatMap { it.challengeGroups }.flatMap { it.challenges }
+      val challenges = loaded.allChallenges
       val progress = Progress(challenges.size, logId)
       challenges.forEach { tryToEvaluate(it, progress) }
     }
   }
 
-  private suspend fun serveStored(built: ContentSnapshot, sources: ContentSources, reuse: Boolean, logId: String) {
-    if (!reuse) unevaluable.clear()
-    val next = if (reuse) built.withAnswersFrom(snapshot) else built
+  private suspend fun serveStored(next: ContentSnapshot, sources: ContentSources, logId: String) {
     val nextContent = next.toContent(sources)
     val isFirst = snapshot == null
 
@@ -246,23 +240,28 @@ internal class ContentLoader(
     if (missing == 0) return from
 
     val progress = Progress(missing, logId)
-    return from.evaluated(with) { challenge ->
-      if (isMissing()) tryToEvaluate(challenge, progress) { unevaluable += key.orEmpty() } else evaluated
+    return from.mapChallenges {
+      if (it.isMissing()) {
+        val challenge = with[languageType, groupName].findChallenge(it.name)
+        it.copy(evaluated = tryToEvaluate(challenge, progress, it.key))
+      } else {
+        it
+      }
     }
   }
 
   private fun ChallengeSnapshot.isMissing() = evaluated == null && key != null && key !in unevaluable
 
+  /** Returns the answers of [challenge], or null if it can't be evaluated, which is then remembered for its [key]. */
   private suspend fun tryToEvaluate(
     challenge: Challenge,
     progress: Progress,
-    onFailure: () -> Unit = {},
+    key: String? = null,
   ): EvaluatedChallenge? =
-    runCatching { challenge.evaluated() }
+    runCatchingCancellable { challenge.evaluated() }
       .onFailure { e ->
-        if (e is CancellationException) throw e
         logger.error(e) { "Unable to evaluate ${challenge.path}" }
-        if (!e.isTransient()) onFailure()
+        if (key != null && !e.isTransient()) unevaluable += key
       }
       .also { progress.next() }
       .getOrNull()

@@ -69,8 +69,9 @@ import io.github.oshai.kotlinlogging.KotlinLogging
  * @property originalCode The unmodified source code of the challenge function.
  * @property codeSnippet The displayable code snippet shown to users.
  * @property invocations The list of function invocations (test cases) for this challenge.
+ * @property correctAnswers The formatted correct answer for each invocation. Formatting is language-specific (e.g., Python
+ *   capitalizes booleans, Java/Kotlin uses lowercase).
  * @property returnType The expected return type of the challenge function.
- * @param formattedAnswers Gives the value of [correctAnswers].
  */
 class FunctionInfo private constructor(
   val challenge: Challenge,
@@ -78,8 +79,9 @@ class FunctionInfo private constructor(
   val originalCode: String,
   val codeSnippet: String,
   val invocations: List<Invocation>,
+  // Before returnType, since the two constructors would have the same JVM signature with it last
+  val correctAnswers: List<String>,
   val returnType: ReturnType,
-  formattedAnswers: () -> List<String>,
 ) {
   /**
    * Creates a [FunctionInfo] from the values the challenge's script computed.
@@ -100,8 +102,8 @@ class FunctionInfo private constructor(
     originalCode,
     codeSnippet,
     invocations,
+    formatAnswers(challenge.languageType, returnType, rawAnswers),
     returnType,
-    { formatAnswers(challenge.languageType, returnType, rawAnswers) },
   )
 
   val challengeName get() = challenge.challengeName
@@ -116,12 +118,6 @@ class FunctionInfo private constructor(
 
   /** MD5 hash uniquely identifying this challenge by language, group, and name. */
   val challengeMd5 by lazy { ChallengeMd5(languageType.languageName, groupName, challengeName) }
-
-  /**
-   * The formatted correct answers for each invocation, computed lazily from raw answers.
-   * Formatting is language-specific (e.g., Python capitalizes booleans, Java/Kotlin uses lowercase).
-   */
-  val correctAnswers by lazy { formattedAnswers() }
 
   /** Example placeholder text shown in the answer input field, based on the return type and language. */
   val placeHolder by lazy {
@@ -199,7 +195,7 @@ class FunctionInfo private constructor(
       returnType: ReturnType,
       answers: List<String>,
     ) =
-      FunctionInfo(challenge, challenge.languageName, originalCode, codeSnippet, invocations, returnType) { answers }
+      FunctionInfo(challenge, challenge.languageName, originalCode, codeSnippet, invocations, answers, returnType)
 
     @Suppress("UNCHECKED_CAST")
     private fun formatAnswers(languageType: LanguageType, returnType: ReturnType, rawAnswers: List<*>): List<String> =

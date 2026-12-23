@@ -21,6 +21,7 @@ import com.pambrose.common.util.GitHubRepo
 import com.pambrose.common.util.md5Of
 import com.readingbat.common.FunctionInfo
 import com.readingbat.common.KeyConstants.keyOf
+import com.readingbat.common.nowInstant
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.challenge.Challenge.Companion.challenge
 import com.readingbat.dsl.challenge.JavaChallenge
@@ -31,7 +32,6 @@ import com.readingbat.server.GroupName
 import com.readingbat.server.Invocation
 import kotlinx.serialization.Serializable
 import java.io.FileNotFoundException
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 /**
@@ -50,7 +50,7 @@ internal data class ContentSnapshot(
   val dslHash: String,
   val commits: List<RepoCommit>,
   val groups: List<GroupSnapshot>,
-  val built: Instant = Clock.System.now(),
+  val built: Instant = nowInstant(),
 ) {
   val challenges get() = groups.flatMap { it.challenges }
 
@@ -59,55 +59,44 @@ internal data class ContentSnapshot(
   /** Returns a copy with the answers that [previous] has for challenges whose key, and so whose answers, are the same. */
   fun withAnswersFrom(previous: ContentSnapshot?): ContentSnapshot {
     val known = previous?.challenges.orEmpty().associate { it.key to it.evaluated }
-    return copy(
-      groups =
-        groups.map { group ->
-          group.copy(challenges = group.challenges.map { it.copy(evaluated = it.key?.let(known::get)) })
-        },
-    )
+    return mapChallenges { it.copy(evaluated = it.key?.let(known::get)) }
   }
+
+  /** Returns a copy with what [change] returns in place of each challenge. */
+  inline fun mapChallenges(change: GroupSnapshot.(ChallengeSnapshot) -> ChallengeSnapshot): ContentSnapshot =
+    copy(groups = groups.map { group -> group.copy(challenges = group.challenges.map { group.change(it) }) })
 
   /**
    * Creates the content this was made from. Its challenges have the answers stored here, and one that has none is
    * evaluated on first use, from [sources].
    */
   fun toContent(sources: ContentSources): ReadingBatContent =
-    sources.whileCurrent { ReadingBatContent() }.also { content -> groups.forEach { it.addTo(content) } }
-
-  /** Returns a copy with what [evaluate] returns for each challenge of [content], which this was turned into. */
-  suspend fun evaluated(
-    content: ReadingBatContent,
-    evaluate: suspend ChallengeSnapshot.(Challenge) -> EvaluatedChallenge?,
-  ): ContentSnapshot =
-    copy(
-      groups =
-        groups.map { group ->
-          val pairs = group.challenges.zip(content[group.languageType, group.groupName].challenges)
-          group.copy(
-            challenges = pairs.map { (stored, challenge) -> stored.copy(evaluated = stored.evaluate(challenge)) },
-          )
-        },
-    )
+    ReadingBatContent(sources).also { content ->
+      content.origin = ContentOrigin(built, commits)
+      groups.forEach { it.addTo(content) }
+    }
 
   companion object {
     const val FORMAT_VERSION = 1
   }
 }
 
+/** When the snapshot that a content was restored from was built, and the commits it was built from. */
+internal class ContentOrigin(val built: Instant, val commits: List<RepoCommit>)
+
+/** @property name the group's full name, with the prefix that an include gave it */
 @Serializable
 internal data class GroupSnapshot(
   val languageType: LanguageType,
   val name: String,
-  val namePrefix: String,
   val packageName: String,
   val description: String,
   val repo: RepoRef,
   val srcPath: String,
   val challenges: List<ChallengeSnapshot>,
 ) {
-  val groupName get() = GroupName("$namePrefix$name")
+  val groupName get() = GroupName(name)
 
-  @Suppress("UNCHECKED_CAST")
   fun addTo(content: ReadingBatContent) {
     val source =
       LanguageGroup<Challenge>(content, languageType).also {
@@ -116,13 +105,13 @@ internal data class GroupSnapshot(
         it.srcPath = srcPath
       }
     val group =
-      ChallengeGroup(source, GroupName(name)).also {
-        it.namePrefix = namePrefix
+      ChallengeGroup(source, groupName).also {
         it.packageName = packageName
         it.description = description
       }
     challenges.mapTo(group.challenges) { it.toChallenge(group) }
-    (content.findLanguage(languageType) as LanguageGroup<Challenge>).addGroup(group)
+    source.addGroup(group)
+    content.include(source)
   }
 }
 
@@ -199,8 +188,11 @@ internal val Challenge.declaredReturnType: ReturnType
 /**
  * Returns this content as a snapshot, with no answers yet, or null if part of it isn't in a GitHub repo: nothing says
  * when such a part changes, so a stored copy could go stale unnoticed.
+ *
+ * Throws an exception if an include failed, since the empty content in its place would look like what the repo holds.
  */
 internal fun ReadingBatContent.toSnapshot(coreVersion: String, dslHash: String): ContentSnapshot? {
+  sources.failures.firstOrNull()?.let { throw IllegalStateException("Unable to load all of the content", it) }
   val groups = languages.flatMap { it.challengeGroups }.map { it.toSnapshot(coreVersion) ?: return null }
   return ContentSnapshot(coreVersion, dslHash, sources.commits, groups)
 }
@@ -213,8 +205,7 @@ private fun ChallengeGroup<*>.toSnapshot(coreVersion: String): GroupSnapshot? {
   val repo = RepoRef(root, languageGroup.branchName)
   return GroupSnapshot(
     languageType = languageType,
-    name = groupNameSuffix.value,
-    namePrefix = namePrefix.ifBlank { "" },
+    name = groupName.value,
     packageName = packageName,
     description = description,
     repo = repo,

@@ -20,12 +20,14 @@ package com.readingbat.dsl
 import com.pambrose.common.util.ContentSource
 import com.pambrose.common.util.GitHubFile
 import com.pambrose.common.util.pathOf
+import com.readingbat.common.FunctionInfo
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Reads the files of one [ReadingBatContent], and of the contents it includes, with each GitHub repo at a single commit.
+ * Reads the files of one [ReadingBatContent], and of the contents it includes, with each GitHub repo at a single commit,
+ * and keeps the results of evaluating them.
  *
  * A repo's commit is looked up when its files are first needed and kept from then on, so a push that lands in the
  * middle of a load can't mix two versions of a repo.
@@ -45,8 +47,12 @@ internal class ContentSources(
   /** Why each include that couldn't be loaded failed. An include that fails is replaced with empty content. */
   val failures: MutableList<Throwable> = CopyOnWriteArrayList()
 
-  /** The commit of each repo read so far. */
-  val commits: List<RepoCommit> get() = shas.map { (repo, sha) -> RepoCommit(repo, sha) }.sortedBy { it.toString() }
+  /** The results for each challenge evaluated so far, by its id. */
+  val functionInfoMap = ConcurrentHashMap<Int, FunctionInfo>()
+
+  /** The commit of each repo downloaded so far. One that was given a commit but never needed isn't among them. */
+  val commits: List<RepoCommit>
+    get() = filesByRepo.keys.map { RepoCommit(it, shas.getValue(it)) }.sortedBy { it.toString() }
 
   private fun files(repo: RepoRef) =
     filesByRepo.computeIfAbsent(repo) {

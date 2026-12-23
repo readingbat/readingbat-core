@@ -151,7 +151,7 @@ sealed class Challenge(
    * Evaluates the source [code] and keeps the resulting [FunctionInfo] for [functionInfo] to return. If another call
    * got there first, its result is kept and returned instead.
    */
-  internal suspend fun evaluate(code: String): FunctionInfo {
+  private suspend fun evaluate(code: String): FunctionInfo {
     val funcInfo = measureParsing(code)
     return content.functionInfoMap.putIfAbsent(challengeId, funcInfo) ?: funcInfo
   }
@@ -176,29 +176,29 @@ sealed class Challenge(
     }
   }
 
+  private fun readLocalSource(): String {
+    val fs = repo as FileSystemSource
+    // Relative to the source root: since common-utils 4.x, file() resolves against pathPrefix
+    // itself, so prepending it here as well doubles it -- harmless for "./", fatal for "../".
+    val file = fs.file(pathOf(srcPath, packageNameAsPath, fileName))
+    logger.info { """Fetching "${file.fileName}" from "${Paths.get("").toAbsolutePath()}""" }
+    return file.content
+  }
+
+  private suspend fun readSource() = if (repo.remote) readRemoteSource() else readLocalSource()
+
   /**
    * Retrieves or computes the [FunctionInfo] for this challenge. Results are cached when running
-   * in production or test mode. Source code is fetched from the configured repo (local or remote).
+   * in production or test mode, and always for a remote repo. Source code is fetched from the configured repo (local
+   * or remote).
    */
   suspend fun functionInfo(): FunctionInfo =
-    if (repo.remote) {
+    if (repo.remote || content.cacheChallenges) {
       // Compute outside computeIfAbsent's bin lock: the blocking network fetch + script eval must
       // not hold the ConcurrentHashMap lock. A rare race may compute twice, but evaluate() keeps one.
-      content.functionInfoMap[challengeId] ?: evaluate(readRemoteSource())
+      content.functionInfoMap[challengeId] ?: evaluate(readSource())
     } else {
-      fun readSource(): String {
-        val fs = repo as FileSystemSource
-        // Relative to the source root: since common-utils 4.x, file() resolves against pathPrefix
-        // itself, so prepending it here as well doubles it -- harmless for "./", fatal for "../".
-        val file = fs.file(pathOf(srcPath, packageNameAsPath, fileName))
-        logger.info { """Fetching "${file.fileName}" from "${Paths.get("").toAbsolutePath()}""" }
-        return file.content
-      }
-
-      if (content.cacheChallenges)
-        content.functionInfoMap[challengeId] ?: evaluate(readSource())
-      else
-        measureParsing(readSource())
+      measureParsing(readSource())
     }
 
   internal open fun validate() {

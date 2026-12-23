@@ -18,10 +18,10 @@
 package com.readingbat.server.ws
 
 import com.readingbat.dsl.GitHubTestContent
+import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.toSnapshot
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.pages.AdminPage.contentStatusRows
-import com.readingbat.server.ReadingBatServer
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CACHE
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CONTENT_DSL
 import com.readingbat.server.ws.PubSubCommandsWs.publishAdminCommand
@@ -68,12 +68,20 @@ class ContentAdminTest : StringSpec() {
       }
     }
 
-    "the admin pages count the content's challenges, and say when it isn't stored" {
-      ReadingBatServer.contentLoader shouldBe null
-      val rows = createHTML().table { contentStatusRows(GitHubTestContent.create()) }
-      rows shouldContain "<td>Challenges:</td>"
-      rows shouldContain "<td>7</td>"
-      rows shouldContain "Not stored in the DBMS"
+    "the admin pages count the content's challenges, and say what it was built from or that it isn't stored" {
+      fun ReadingBatContent.rows() = createHTML().table { contentStatusRows(this@rows) }
+
+      val sources = GitHubTestContent.sources()
+      val content = GitHubTestContent.create(sources)
+      content.rows() shouldContain "<td>Challenges:</td>"
+      content.rows() shouldContain "<td>7</td>"
+      content.rows() shouldContain "Not stored in the DBMS"
+
+      val snapshot = content.toSnapshot("1.0", "hash").shouldNotBeNull()
+      val restored = snapshot.toContent(sources).rows()
+      restored shouldContain "<td>7</td>"
+      restored shouldContain "<td>${snapshot.built}</td>"
+      restored shouldContain "<td>sha1</td>"
     }
   }
 }

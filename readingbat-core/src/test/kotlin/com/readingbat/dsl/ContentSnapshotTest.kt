@@ -18,13 +18,11 @@
 package com.readingbat.dsl
 
 import com.pambrose.common.util.FileSystemSource
+import com.pambrose.common.util.OwnerType.Organization
 import com.pambrose.common.util.pathOf
 import com.readingbat.TestData
 import com.readingbat.common.Constants.CHALLENGE_NOT_FOUND
 import com.readingbat.common.FunctionInfo
-import com.readingbat.dsl.LanguageType.Java
-import com.readingbat.dsl.LanguageType.Kotlin
-import com.readingbat.dsl.LanguageType.Python
 import com.readingbat.dsl.ReturnType.IntType
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestSupport.answerAllWith
@@ -35,6 +33,7 @@ import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.kotest.TestSupport.testModule
 import com.readingbat.posts.AnswerStatus.CORRECT
 import com.readingbat.posts.AnswerStatus.INCORRECT
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeUnique
 import io.kotest.matchers.collections.shouldContainExactly
@@ -52,15 +51,15 @@ import kotlinx.serialization.json.Json
 
 /** Tests that content restored from a stored snapshot is the content that was stored, answers included. */
 class ContentSnapshotTest : StringSpec() {
-  private fun ReadingBatContent.allChallenges() = languages.flatMap { it.challengeGroups }.flatMap { it.challenges }
-
   private fun ReadingBatContent.snapshot(coreVersion: String = "1.0") =
     toSnapshot(coreVersion, "hash").shouldNotBeNull()
 
   private fun ContentSnapshot.throughJson() = Json.decodeFromString<ContentSnapshot>(Json.encodeToString(this))
 
-  private suspend fun ContentSnapshot.withAnswers() =
-    evaluated(toContent(GitHubTestContent.sources())) { it.evaluated() }
+  private suspend fun ContentSnapshot.withAnswers(): ContentSnapshot {
+    val content = toContent(GitHubTestContent.sources())
+    return mapChallenges { it.copy(evaluated = content[languageType, groupName].findChallenge(it.name).evaluated()) }
+  }
 
   private fun Challenge.definition() =
     [
@@ -81,9 +80,9 @@ class ContentSnapshotTest : StringSpec() {
     "restored content has the same groups and challenges, in the same order" {
       val content = GitHubTestContent.create()
       val restored = content.snapshot().throughJson().toContent(GitHubTestContent.sources())
-      restored.allChallenges().shouldNotBeEmpty()
-      restored.allChallenges().map { it.definition() } shouldContainExactly
-        content.allChallenges().map { it.definition() }
+      restored.allChallenges.shouldNotBeEmpty()
+      restored.allChallenges.map { it.definition() } shouldContainExactly
+        content.allChallenges.map { it.definition() }
       restored.python.challengeGroups.map { it.groupName.value } shouldContainExactly ["Athenian: Python Tests"]
       restored.java["Java Tests"].challenges.map { it.challengeName.value } shouldContainExactly
         ["StringListTest1", "StringArrayTest1", "StringArrayTest2"]
@@ -95,9 +94,9 @@ class ContentSnapshotTest : StringSpec() {
 
       val reader = GitHubTestContent.reader()
       val restored = stored.toContent(ContentSources(reader, stored.commits, pinned = true))
-      restored.functionInfoMap shouldHaveSize restored.allChallenges().size
-      restored.allChallenges().map { it.functionInfo().values() } shouldContainExactly
-        content.allChallenges().map { it.functionInfo().values() }
+      restored.functionInfoMap shouldHaveSize restored.allChallenges.size
+      restored.allChallenges.map { it.functionInfo().values() } shouldContainExactly
+        content.allChallenges.map { it.functionInfo().values() }
       reader.filesCalls shouldBe 0
       reader.headCalls shouldBe 0
     }
@@ -105,7 +104,7 @@ class ContentSnapshotTest : StringSpec() {
     "restored answers check responses the way computed ones do" {
       val stored = GitHubTestContent.create().snapshot().withAnswers().throughJson()
       val restored = stored.toContent(GitHubTestContent.sources())
-      restored.allChallenges().forEach { challenge ->
+      restored.allChallenges.forEach { challenge ->
         val info = challenge.functionInfo()
         info.correctAnswers.forEachIndexed { i, answer ->
           info.checkResponse(i, answer).correct shouldBe true
@@ -138,7 +137,7 @@ class ContentSnapshotTest : StringSpec() {
       val content = GitHubTestContent.create()
       val restored = content.snapshot().withAnswers().throughJson().toContent(GitHubTestContent.sources())
       val pages = restored.pages()
-      pages shouldHaveSize 6 + restored.allChallenges().size
+      pages shouldHaveSize 6 + restored.allChallenges.size
       pages.none { CHALLENGE_NOT_FOUND in it } shouldBe true
       // Two parts of a page are different each time it is served: a page counter, and a link to a random challenge
       val varying = Regex("""sessionid=\d+|<a href="[^"]*">chance</a>""")
@@ -151,6 +150,12 @@ class ContentSnapshotTest : StringSpec() {
       restored.functionInfoMap shouldHaveSize 0
       restored.java["Java Tests"]["StringListTest1"].functionInfo().correctAnswers.shouldNotBeEmpty()
       restored.functionInfoMap shouldHaveSize 1
+    }
+
+    "a content shares one cache with the contents it includes, before it is stored too" {
+      val content = GitHubTestContent.create()
+      content.java["Java Tests"]["StringListTest1"].functionInfo()
+      content.functionInfoMap shouldHaveSize 1
     }
 
     "a challenge's key changes with whatever its answers depend on, and with nothing else" {
@@ -196,6 +201,12 @@ class ContentSnapshotTest : StringSpec() {
         .flatMap { it.challenges }.single { it.name == "float_test" }.key.shouldBeNull()
     }
 
+    "content with an include that failed can't be snapshotted" {
+      val content = GitHubTestContent.create()
+      GitHubContent(Organization, "readingbat", "missing").eval(content)
+      shouldThrow<IllegalStateException> { content.snapshot() }
+    }
+
     "content with a local group can't be snapshotted" {
       TestData.readTestContent().toSnapshot("1.0", "hash").shouldBeNull()
       GitHubTestContent.create()
@@ -205,11 +216,6 @@ class ContentSnapshotTest : StringSpec() {
             group("Local") { packageName = "testcontent" }
           }
         }.toSnapshot("1.0", "hash").shouldBeNull()
-    }
-
-    "every language is restored" {
-      val restored = GitHubTestContent.create().snapshot().toContent(GitHubTestContent.sources())
-      [Java, Python, Kotlin].all { it in restored } shouldBe true
     }
   }
 }

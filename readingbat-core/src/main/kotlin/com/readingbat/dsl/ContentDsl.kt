@@ -130,33 +130,23 @@ internal fun agentLaunchId() = AGENT_LAUNCH_ID.getProperty(UNASSIGNED, false)
 fun ContentSource.eval(enclosingContent: ReadingBatContent, variableName: String = "content"): ReadingBatContent =
   enclosingContent.evalContent(this, variableName)
 
-/** Reads DSL source code from [contentSource], at the commit that [sources] reads its repo at if it is in one. */
-internal fun readContentDsl(contentSource: ContentSource, sources: ContentSources) =
-  measureTimedValue { sources.read(contentSource) }
-    .let {
-      logger.info { "Read content for ${contentSource.source.removePrefix(GH_PREFIX)} in ${it.duration}" }
-      it.value
-    }
-
 /**
- * Evaluates DSL [code] as a Kotlin script, adding necessary imports and returning the resulting
- * [ReadingBatContent]. The [variableName] identifies the content variable in the script.
+ * Reads the DSL code in [source] and evaluates it as a Kotlin script, adding necessary imports, and returns the resulting
+ * [ReadingBatContent]. The [variableName] identifies the content variable in the script. Its files, and those of the
+ * contents it includes, are read from [sources].
  */
-internal fun evalContentDsl(
-  source: String,
-  variableName: String = "content",
-  code: String,
-) =
-  runBlocking {
-    measureTimedValue {
-      logger.info { "Starting eval for ${source.removePrefix(GH_PREFIX)}" }
-      val withImports = addImports(code, variableName)
-      evalDsl(withImports, source)
-    }
-  }.let {
-    logger.info { "Evaluated ${source.removePrefix(GH_PREFIX)} in ${it.duration}" }
-    it.value
-  }
+internal fun evalContentDsl(source: ContentSource, variableName: String, sources: ContentSources): ReadingBatContent {
+  val name = source.source.removePrefix(GH_PREFIX)
+  val (code, readTime) = measureTimedValue { sources.read(source) }
+  logger.info { "Read content for $name in $readTime" }
+
+  logger.info { "Starting eval for $name" }
+  // The script has to run on this thread, which is how it gets the sources. The pool's timeout would use another one.
+  val (content, evalTime) =
+    measureTimedValue { sources.whileCurrent { runBlocking { evalDsl(addImports(code, variableName), name) } } }
+  logger.info { "Evaluated $name in $evalTime" }
+  return content
+}
 
 /**
  * Prepends any missing imports for DSL classes and functions to the [code], and appends the
@@ -194,7 +184,7 @@ private suspend fun evalDsl(code: String, sourceName: String) =
   runCatching {
     kotlinScriptPool.eval { eval(code) as ReadingBatContent }.apply { validate() }
   }.onFailure { _ ->
-    logger.info { "Error in ${sourceName.removePrefix(GH_PREFIX)}:\n$code" }
+    logger.info { "Error in $sourceName:\n$code" }
   }.getOrThrow()
 
 /** Holder for the DSL logger. */

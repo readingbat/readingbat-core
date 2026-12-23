@@ -56,7 +56,6 @@ internal class FakeRepoReader : RepoReader {
   }
 
   companion object {
-    fun repoRef(repoName: String, branchName: String = "master") =
-      RepoRef(OwnerType.Organization, "readingbat", repoName, branchName)
+    fun repoRef(repoName: String) = RepoRef(OwnerType.Organization, "readingbat", repoName, "master")
   }
 }
