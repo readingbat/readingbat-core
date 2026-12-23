@@ -17,15 +17,9 @@
 
 package com.readingbat.dsl
 
-import com.pambrose.common.dsl.KtorDsl.get
-import com.pambrose.common.dsl.KtorDsl.withHttpClient
 import com.pambrose.common.util.ContentRoot
 import com.pambrose.common.util.ContentSource
 import com.pambrose.common.util.FileSystemSource
-import com.pambrose.common.util.pathOf
-import com.pambrose.common.util.pluralize
-import com.readingbat.common.Constants.NO_TRACK_HEADER
-import com.readingbat.common.PropertyNames.CONTENT
 import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.LanguageType.Kotlin
 import com.readingbat.dsl.LanguageType.Python
@@ -38,17 +32,9 @@ import com.readingbat.server.GroupName
 import com.readingbat.server.Language
 import com.readingbat.server.LanguageName
 import io.github.oshai.kotlinlogging.KotlinLogging
-import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
-import io.ktor.client.request.header
-import io.ktor.client.statement.bodyAsText
-import kotlinx.coroutines.runBlocking
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.plusAssign
-import kotlin.time.measureTimedValue
 
 /**
  * Top-level container for all ReadingBat content, serving as the root of the DSL hierarchy.
@@ -124,11 +110,6 @@ class ReadingBatContent internal constructor(
   internal fun clearContentMap() {
     logger.info { "Clearing content map" }
     contentMap.clear()
-  }
-
-  internal fun clearSourcesMap() {
-    logger.info { "Clearing Challenge cache" }
-    functionInfoMap.clear()
   }
 
   internal fun hasLanguage(languageType: LanguageType) = languageMap.containsKey(languageType)
@@ -219,44 +200,6 @@ class ReadingBatContent internal constructor(
     if (languageType !in this || this[languageType].isEmpty())
       error("Invalid language: $languageType")
   }
-
-  internal fun loadChallenges(
-    languageType: LanguageType,
-    log: (String) -> Unit,
-    prefix: String = "",
-    useWebApi: Boolean = false,
-  ) =
-    measureTimedValue {
-      val cnt = AtomicInt(0)
-      runBlocking {
-        HttpClient(CIO) { expectSuccess = false }
-          .use { httpClient ->
-            findLanguage(languageType).challengeGroups
-              .flatMap { it.challenges }
-              .forEach { challenge ->
-                if (useWebApi) {
-                  withHttpClient(httpClient) {
-                    val url = pathOf(prefix, CONTENT, challenge.path)
-                    logger.info { "Fetching: $url" }
-                    get(url, setUp = { header(NO_TRACK_HEADER, "") }) { response ->
-                      val body = response.bodyAsText()
-                      logger.info { "Response: ${response.status} ${body.length} chars" }
-                      cnt += 1
-                    }
-                  }
-                } else {
-                  logger.info { "Loading: ${challenge.path}" }
-                  log("Loading: ${challenge.path}")
-                  challenge.functionInfo()
-                  cnt += 1
-                }
-              }
-          }
-      }
-      cnt.load()
-    }.let {
-      "${it.value} $languageType ${"exercise".pluralize(it.value)} loaded in ${it.duration}"
-    }
 
   internal fun evalContent(contentSource: ContentSource, variableName: String): ReadingBatContent =
     // Catch exceptions so that remote code does not bring down the server. The failure is recorded for the content

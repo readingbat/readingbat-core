@@ -52,7 +52,7 @@ class SharedToJsonTest : StringSpec() {
     }
 
     "toJson should serialize AdminCommandData" {
-      val json = AdminCommandData(AdminCommand.RESET_CACHE, "{}", "log123").toJson()
+      val json = AdminCommandData(AdminCommand.CHECK_CONTENT, "log123").toJson()
       json shouldContain """"command""""
       json shouldContain """"logId":"log123""""
     }

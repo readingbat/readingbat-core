@@ -23,18 +23,19 @@ Run `make dbmigrate` before deploying, as the role the server signs in with, so 
 - **Stored content** — the groups, challenges, source, and answers are kept in PostgreSQL, and a restart serves them without a script engine or GitHub. With readingbat-site's 430 challenges, on 1 CPU and 2 GB, a restart served its content after 2 seconds. A first start took 16 seconds, and about a minute until every challenge was evaluated. [Configuration](configuration/index.md#stored-content)
 - **Content updates** — at startup and every 10 minutes, the server checks whether anything its content uses has changed, builds the new content in the background, and serves the old until the new is complete. `readingbat.content.checkIntervalMins` sets the interval, and the `content_build_failed_count` metric counts builds that fail.
 - **Admin pages** — show when the content was built, from which commits, and how many of its challenges have been evaluated.
+- **"Check for New Content"** — a button on the system admin page that checks for changes at once, so a push doesn't have to wait for the next check.
 - **`make db-start`, `db-stop`, and `db-reset`** — run a local PostgreSQL 18 database for development in a Docker container, created and migrated. [Database commands](server/index.md#database-commands)
 
 ### Changed
 
 - **Challenge evaluation** — a production server evaluates every challenge in the background after it loads its content, so no visitor waits for a first evaluation. A challenge's script is stopped after two minutes.
 - **GitHub repos** — read as one archive each, instead of about seven API calls for each challenge group. Public repos can be read without credentials.
-- **Admin commands** — "Reset ReadingBat Content" builds the content once, not twice, and "Delete all content in content cache" deletes the stored content.
+- **Admin commands** — "Reset ReadingBat Content" builds the content once, not twice. "Reset Challenges Cache", "Load All Challenges", "Delete all content in content cache", and `/admin`'s "Delete All Data" are gone, since stored content leaves them without a use.
 
 ### Fixed
 
 - **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean`** — work again, on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name. `make dbclean` refuses any address but `localhost:5432`, and refuses to run while a `FLYWAY_*` variable or `flyway.*` property is set.
-- **"Reset Challenges Cache" and `sources_cache_size`** — cover the challenges of included repos.
+- **`sources_cache_size`** — the metric covers the challenges of included repos.
 
 ### CI and tooling
 

@@ -104,10 +104,6 @@ object ReadingBatServer {
   internal var callerVersion = ""
   internal val content = AtomicReference(ReadingBatContent())
 
-  /** Loads [content]. Null until `module()` creates it, and so in tests of the routes alone. */
-  @Volatile
-  internal var contentLoader: ContentLoader? = null
-
   internal val adminUsersRef = AtomicReference<Set<String>>(emptySet())
   private val contentReadCount = AtomicInt(0)
 
@@ -320,7 +316,6 @@ fun Application.module() {
   assignKotlinScriptProperty()
 
   val contentLoader = createContentLoader()
-  ReadingBatServer.contentLoader = contentLoader
 
   // Load content in the background so the Ktor module returns immediately and the platform
   // health check (e.g. /ping) becomes available right away. The readiness interceptor in
@@ -340,7 +335,7 @@ fun Application.module() {
     }
   }
 
-  LoggingWs.initThreads({ content.load() }) { logId -> contentLoader.rebuild(logId) }
+  LoggingWs.initThreads(resetContent = contentLoader::rebuild, checkContent = contentLoader::check)
 
   installs(isProduction())
 
