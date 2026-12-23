@@ -4,7 +4,9 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [3.9.0] - 2026-12-23
+
+A content release. The server keeps its evaluated content in the DBMS, so a restart serves it at once instead of downloading and compiling it again, and changes to the content repos reach the site without a restart. **It adds a table, so run `make dbmigrate` before deploying**; that command, broken since June 2025, works again.
 
 ### Added
 
@@ -23,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
-- The in-memory caches of DSL code, source code, and directory listings, whose entries never expired, so they would have hidden changed content. The directory cache's key also left out the repo, so two repos with the same path would have shared an entry
+- `ContentCaches`, the in-memory caches of DSL code, source code, and directory listings, whose entries never expired, so they would have hidden changed content. The directory cache's key also left out the repo, so two repos with the same path would have shared an entry
 
 ### Fixed
 
@@ -713,7 +715,8 @@ A security-hardening release. A multi-agent security review surfaced 48 confirme
 
 - Initial tracked release
 
-[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.8.0...HEAD
+[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.9.0...HEAD
+[3.9.0]: https://github.com/readingbat/readingbat-core/compare/3.8.0...3.9.0
 [3.8.0]: https://github.com/readingbat/readingbat-core/compare/3.7.0...3.8.0
 [3.7.0]: https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0
 [3.6.2]: https://github.com/readingbat/readingbat-core/compare/3.6.1...3.6.2
