@@ -117,7 +117,7 @@ tests: ## Run all tests
 ci: ci-css ci-build zizmor ci-docs ## Run the GitHub CI checks locally: CSS freshness, build and tests, zizmor, docs
 
 # Like tailwind-css.yml, this compares the regenerated stylesheet with git, so one that is regenerated but not yet
-# staged or committed fails. bin/tailwindcss-v4 is a macOS arm64 binary, which is why that workflow runs on macOS.
+# staged or committed fails. bin/tailwindcss-v4 is a macOS arm64 binary; that workflow downloads the Linux build.
 ci-css: ## Fail if the checked-in Tailwind CSS is stale (tailwind-css.yml)
 	@if [ "$$(uname -s)-$$(uname -m)" != "Darwin-arm64" ]; then \
 		echo "Skipping the Tailwind CSS check: bin/tailwindcss-v4 runs only on macOS arm64"; exit 0; \
