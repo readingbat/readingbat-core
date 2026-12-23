@@ -6,6 +6,42 @@ icon: lucide/tag
 
 For the complete, commit-level history see [`CHANGELOG.md`](https://github.com/readingbat/readingbat-core/blob/master/CHANGELOG.md) in the repository.
 
+## v3.9.0 — 2026-12-23
+
+Content release. The server keeps its evaluated content in the DBMS, so a restart serves it at once, and a push to a content repo reaches the site without a restart. The `make` commands for the database work again.
+
+### Upgrade
+
+Run `make dbmigrate` before deploying, as the role the server signs in with, so that it owns the new `content_snapshots` table. Without the table the server still starts, but builds its content each time. If the earlier migrations were applied without Flyway, so that the database has no Flyway history, run `./gradlew flywayBaseline -Pflyway.baselineVersion=005` first. [Database commands](server/index.md#database-commands)
+
+- With `contentCachingEnabled` and `dbmsEnabled` on, a push to an included content repo runs on the server within minutes, not at the next restart. `CONTENT_CHECK_INTERVAL_MINS=0` checks only at startup. Set `GITHUB_OAUTH` for the checks, since GitHub allows only 60 calls an hour without a token.
+- The first start on each new readingbat-core version evaluates every challenge, which takes memory. readingbat-site's 430 challenges, on 1 CPU and 2 GB, peaked at about 1.6 GB with the heap limited to 60% of memory (`-XX:MaxRAMPercentage=60`). At 75%, an earlier test reached the 2 GB limit, where a container can be killed.
+- Code that calls `sysAdminRoutes` drops the second argument, and the public `ContentCaches` object is gone.
+
+### Added
+
+- **Stored content** — the groups, challenges, source, and answers are kept in PostgreSQL, and a restart serves them without a script engine or GitHub. With readingbat-site's 430 challenges, on 1 CPU and 2 GB, a restart served its content after 2 seconds. A first start took 16 seconds, and about a minute until every challenge was evaluated. [Configuration](configuration/index.md#stored-content)
+- **Content updates** — at startup and every 10 minutes, the server checks whether anything its content uses has changed, builds the new content in the background, and serves the old until the new is complete. `readingbat.content.checkIntervalMins` sets the interval, and the `content_build_failed_count` metric counts builds that fail.
+- **Admin pages** — show when the content was built, from which commits, and how many of its challenges have been evaluated.
+- **`make db-start`, `db-stop`, and `db-reset`** — run a local PostgreSQL 18 database for development in a Docker container, created and migrated. [Database commands](server/index.md#database-commands)
+
+### Changed
+
+- **Challenge evaluation** — a production server evaluates every challenge in the background after it loads its content, so no visitor waits for a first evaluation. A challenge's script is stopped after two minutes.
+- **GitHub repos** — read as one archive each, instead of about seven API calls for each challenge group. Public repos can be read without credentials.
+- **Admin commands** — "Reset ReadingBat Content" builds the content once, not twice, and "Delete all content in content cache" deletes the stored content.
+
+### Fixed
+
+- **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean`** — work again, on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name. `make dbclean` refuses any address but `localhost:5432`, and refuses to run while a `FLYWAY_*` variable or `flyway.*` property is set.
+- **"Reset Challenges Cache" and `sources_cache_size`** — cover the challenges of included repos.
+
+### CI and tooling
+
+- **Tailwind CSS check** — runs on Linux, since GitHub often had no macOS runner free for it.
+
+[Full changelog: 3.8.0…3.9.0](https://github.com/readingbat/readingbat-core/compare/3.8.0...3.9.0)
+
 ## v3.8.0 — 2026-12-20
 
 Security and release-process release. prometheus-proxy moves to 4.11.0, whose Netty 4.2.22.Final fixes two high-rated advisories, and common-utils moves to 6.1.0 with it. The agent's stop is bounded at 5 seconds, and `forEachChallenge` failures carry their exceptions.
