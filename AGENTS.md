@@ -67,7 +67,10 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
 
 ### Database
 
-- Migration SQL lives in `src/main/resources/db/migration/`
+- Migration SQL lives in `readingbat-core/src/main/resources/db/migration/`. `make dbmigrate`, `dbinfo`, `dbvalidate`,
+  and `dbclean` run Flyway's Gradle plugin on the database that `make run` would use (`configureMigrations()` in the
+  root `build.gradle.kts`). The plugin finds the JDBC driver and Flyway's PostgreSQL support only on the root
+  `buildscript` classpath. The server never applies migrations itself.
 - Running the server requires PostgreSQL locally (Docker setup in README.md). The tests do not: `TestDatabase` starts
   a PostgreSQL 17 container through Testcontainers 2.x, so they need only a running Docker daemon — no Docker API pin,
   Ryuk left on, and no database service in CI. `docs/TEST_CONTAINERS_DOCKER_SETUP.md` covers troubleshooting.

@@ -5,14 +5,24 @@ import com.vanniktech.maven.publish.SourcesJar
 import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
+import org.flywaydb.gradle.FlywayExtension
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+
+buildscript {
+  dependencies {
+    // Flyway's plugin finds its PostgreSQL support and the JDBC driver on its own classpath
+    classpath(libs.flyway.postgres)
+    classpath(libs.postgres)
+  }
+}
 
 plugins {
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization) apply false
   alias(libs.plugins.buildconfig) apply false
   alias(libs.plugins.detekt) apply false
+  alias(libs.plugins.flyway) apply false
   alias(libs.plugins.kotlinter)
   alias(libs.plugins.kover)
   alias(libs.plugins.versions)
@@ -23,6 +33,7 @@ plugins {
 val kotlinLib = libs.plugins.kotlin.jvm.get().pluginId
 val ktlinterLib = libs.plugins.kotlinter.get().pluginId
 val detektLib = libs.plugins.detekt.get().pluginId
+val flywayLib = libs.plugins.flyway.get().pluginId
 val koverLib = libs.plugins.kover.get().pluginId
 val versionsLib = libs.plugins.versions.get().pluginId
 
@@ -71,6 +82,10 @@ subprojects {
   configureKotlinter()
   configureDetekt()
   configureSecrets()
+}
+
+project(coreModule) {
+  configureMigrations()
 }
 
 fun Project.configureKotlin() {
@@ -290,11 +305,40 @@ abstract class SecretsEnvSource : ValueSource<Map<String, String>, SecretsEnvSou
   }
 }
 
-fun Project.configureSecrets() {
-  val secretsFile = rootProject.layout.projectDirectory.file("secrets/secrets.env")
-  val envVarsProvider = providers.of(SecretsEnvSource::class.java) {
-    parameters.secretsFile.set(secretsFile)
+fun Project.secretsEnv(): Provider<Map<String, String>> =
+  providers.of(SecretsEnvSource::class.java) {
+    parameters.secretsFile.set(rootProject.layout.projectDirectory.file("secrets/secrets.env"))
   }
+
+// The flyway* tasks, which the Makefile's db targets run. They use the database that `make run` would: the server's
+// variables, from secrets.env or else the shell, and then its defaults, with the password README.md gives PostgreSQL.
+fun Project.configureMigrations() {
+  apply {
+    plugin(flywayLib)
+  }
+
+  val secrets = secretsEnv().get()
+
+  fun setting(name: String, default: String) =
+    secrets[name] ?: providers.environmentVariable(name).getOrElse(default)
+
+  val jdbcUrl = setting("DBMS_URL", "jdbc:postgresql://localhost:5432/readingbat")
+
+  extensions.configure<FlywayExtension> {
+    url = jdbcUrl
+    user = setting("DBMS_USERNAME", "postgres")
+    password = setting("DBMS_PASSWORD", "docker")
+    locations = arrayOf("filesystem:$projectDir/src/main/resources/db/migration")
+    // The migrations are plain SQL files, so there is no need to build and search the module's classpath
+    configurations = emptyArray()
+    // flywayClean drops everything in the database, so it runs only on this machine's. An address with parameters
+    // doesn't count as this machine's, since a socketFactory can connect anywhere, whatever the host is.
+    cleanDisabled = !Regex("""jdbc:postgresql://(localhost|127\.0\.0\.1)(:\d+)?/[^?]*""").matches(jdbcUrl)
+  }
+}
+
+fun Project.configureSecrets() {
+  val envVarsProvider = secretsEnv()
 
   tasks.withType<JavaExec>().configureEach {
     inputs.property(secretsEnvKey, envVarsProvider)
