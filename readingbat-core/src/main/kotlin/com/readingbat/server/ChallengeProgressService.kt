@@ -17,7 +17,6 @@
 
 package com.readingbat.server
 
-import com.pambrose.common.exposed.get
 import com.pambrose.common.exposed.readonlyTx
 import com.readingbat.common.User
 import com.readingbat.dsl.isDbmsEnabled
@@ -25,27 +24,28 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.select
 
-/**
- * Service for querying whether a user has correctly completed a challenge.
- *
- * Looks up the `all_correct` flag in [UserChallengeInfoTable] for a given user and
- * challenge MD5 hash. Returns false when the DBMS is disabled or the user is null.
- */
+/** Service for querying which challenges a user has completed, from the `all_correct` flag in [UserChallengeInfoTable]. */
 internal object ChallengeProgressService {
-  /** Returns true if [user] has answered all invocations of the challenge identified by [challengeMd5] correctly. */
-  fun isCorrect(user: User?, challengeMd5: String): Boolean =
+  /**
+   * Returns the MD5 hashes of the challenges, in any language, that [user] has answered correctly in full. Empty if the
+   * DBMS is disabled or [user] is null.
+   *
+   * A page asks once and looks up each of its challenges here, since a query for each would make it wait hundreds of
+   * times for the DBMS.
+   */
+  fun completedChallenges(user: User?): Set<String> =
     when {
       !isDbmsEnabled() || user == null -> {
-        false
+        emptySet()
       }
 
       else -> {
         readonlyTx {
           with(UserChallengeInfoTable) {
-            select(allCorrect)
-              .where { (userRef eq user.userDbmsId) and (md5 eq challengeMd5) }
-              .map { it[0] as Boolean }
-              .firstOrNull() ?: false
+            select(md5)
+              .where { (userRef eq user.userDbmsId) and (allCorrect eq true) }
+              .map { it[md5] }
+              .toSet()
           }
         }
       }

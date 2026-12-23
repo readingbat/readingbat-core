@@ -24,88 +24,63 @@ import com.readingbat.common.User
 import com.readingbat.common.nowInstant
 import com.readingbat.withTestApp
 import io.kotest.core.spec.style.StringSpec
-import io.kotest.matchers.shouldBe
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class ChallengeProgressServiceTest : StringSpec() {
+  private fun createUser(name: String): User {
+    val tag = System.nanoTime()
+    return User.createOAuthUser(FullName(name), Email("$name-$tag@test.com"), OAuthProvider.GITHUB, "gh-$tag")
+  }
+
+  private fun User.record(challengeMd5: String, isCorrect: Boolean) =
+    transaction {
+      with(UserChallengeInfoTable) {
+        upsert(conflictIndex = userChallengeInfoIndex) { row ->
+          row[userRef] = userDbmsId
+          row[md5] = challengeMd5
+          row[created] = nowInstant()
+          row[updated] = nowInstant()
+          row[allCorrect] = isCorrect
+          row[likeDislike] = 0
+          row[answersJson] = "{}"
+        }
+      }
+    }
+
   init {
-    "isCorrect returns false when user is null" {
+    "no challenges are completed when user is null" {
       withTestApp {
-        ChallengeProgressService.isCorrect(null, "some-md5") shouldBe false
+        ChallengeProgressService.completedChallenges(null).shouldBeEmpty()
       }
     }
 
-    "isCorrect returns false for unknown challenge md5" {
+    "a new user has completed no challenges" {
       withTestApp {
-        val user =
-          User.createOAuthUser(
-            name = FullName("Progress Unknown"),
-            emailVal = Email("progress-unknown@test.com"),
-            provider = OAuthProvider.GITHUB,
-            providerId = "progress-unknown-001",
-          )
-
-        ChallengeProgressService.isCorrect(user, "nonexistent-md5") shouldBe false
+        ChallengeProgressService.completedChallenges(createUser("new")).shouldBeEmpty()
       }
     }
 
-    "isCorrect returns true when allCorrect is set" {
+    "only the user's own fully correct challenges are completed" {
       withTestApp {
-        val user =
-          User.createOAuthUser(
-            name = FullName("Progress Correct"),
-            emailVal = Email("progress-correct@test.com"),
-            provider = OAuthProvider.GITHUB,
-            providerId = "progress-correct-001",
-          )
+        val user = createUser("student")
+        user.record("correct-1", isCorrect = true)
+        user.record("correct-2", isCorrect = true)
+        user.record("incorrect", isCorrect = false)
+        createUser("other").record("others", isCorrect = true)
 
-        val md5 = "test-challenge-md5-correct"
-
-        transaction {
-          with(UserChallengeInfoTable) {
-            upsert(conflictIndex = userChallengeInfoIndex) { row ->
-              row[userRef] = user.userDbmsId
-              row[UserChallengeInfoTable.md5] = md5
-              row[created] = nowInstant()
-              row[updated] = nowInstant()
-              row[allCorrect] = true
-              row[likeDislike] = 0
-              row[answersJson] = "{}"
-            }
-          }
-        }
-
-        ChallengeProgressService.isCorrect(user, md5) shouldBe true
+        ChallengeProgressService.completedChallenges(user) shouldContainExactlyInAnyOrder ["correct-1", "correct-2"]
       }
     }
 
-    "isCorrect returns false when allCorrect is false" {
+    "a challenge answered wrongly after being completed is no longer completed" {
       withTestApp {
-        val user =
-          User.createOAuthUser(
-            name = FullName("Progress Incorrect"),
-            emailVal = Email("progress-incorrect@test.com"),
-            provider = OAuthProvider.GITHUB,
-            providerId = "progress-incorrect-001",
-          )
+        val user = createUser("student")
+        user.record("changed", isCorrect = true)
+        user.record("changed", isCorrect = false)
 
-        val md5 = "test-challenge-md5-incorrect"
-
-        transaction {
-          with(UserChallengeInfoTable) {
-            upsert(conflictIndex = userChallengeInfoIndex) { row ->
-              row[userRef] = user.userDbmsId
-              row[UserChallengeInfoTable.md5] = md5
-              row[created] = nowInstant()
-              row[updated] = nowInstant()
-              row[allCorrect] = false
-              row[likeDislike] = 0
-              row[answersJson] = "{}"
-            }
-          }
-        }
-
-        ChallengeProgressService.isCorrect(user, md5) shouldBe false
+        ChallengeProgressService.completedChallenges(user).shouldBeEmpty()
       }
     }
   }

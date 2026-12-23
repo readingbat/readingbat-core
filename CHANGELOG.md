@@ -31,6 +31,7 @@ A content release. The server keeps its evaluated content in the DBMS, so a rest
 
 ### Fixed
 
+- **Language and group pages no longer run a query for each challenge when someone is signed in.** They look up all of a user's completed challenges in one query, and in none while a teacher has a class active. On readingbat.com, `/content/python` took about 2 seconds for a signed-in user
 - The `sources_cache_size` metric covers the challenges of included repos, whose answers were cached where it didn't look
 - **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean` work again.** They call tasks of the Flyway Gradle plugin, which was removed from the build in June 2025. The plugin is back, at the version the tests' Flyway uses, and works on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, from `secrets/secrets.env` or the shell, instead of a fixed one on `localhost:5433`. `make dbclean`, which drops everything, refuses any address but `localhost:5432`, since another port can be a tunnel to production, and refuses to run while a `FLYWAY_*` variable or `flyway.*` property is set, since those can name another database
 

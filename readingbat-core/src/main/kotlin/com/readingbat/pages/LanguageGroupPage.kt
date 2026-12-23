@@ -78,25 +78,13 @@ internal object LanguageGroupPage {
         val groups = content[languageType].challengeGroups
         val activeTeachingClassCode = queryActiveTeachingClassCode(user)
         val enrollees = activeTeachingClassCode.fetchEnrollees()
+        val showProgress = activeTeachingClassCode.isNotEnabled
+        val completed = if (showProgress) ChallengeProgressService.completedChallenges(user) else emptySet()
 
-        fun TR.groupItem(user: User?, challengeGroup: ChallengeGroup<*>) {
+        fun TR.groupItem(challengeGroup: ChallengeGroup<*>) {
           val groupName = challengeGroup.groupName
-          val challenges = challengeGroup.challenges
-
-          var cnt = 0
+          val cnt = challengeGroup.challenges.count { it.md5() in completed }
           val maxCnt = 12
-          var maxFound = false
-
-          if (activeTeachingClassCode.isNotEnabled) {
-            for (challenge in challenges) {
-              if (ChallengeProgressService.isCorrect(user, challenge.md5()))
-                cnt++
-              if (cnt == maxCnt + 1) {
-                maxFound = true
-                break
-              }
-            }
-          }
 
           td {
             div(classes = TwClasses.GROUP_ITEM_SRC) {
@@ -109,12 +97,12 @@ internal object LanguageGroupPage {
                 rawHtml(if (challengeGroup.description.isNotBlank()) challengeGroup.parsedDescription else nbsp.text)
               }
 
-              if (activeTeachingClassCode.isNotEnabled) {
+              if (showProgress) {
                 if (cnt == 0) {
                   img { src = StaticAssets.urlOf(WHITE_CHECK) }
                 } else {
-                  repeat(if (maxFound) cnt - 1 else cnt) { img { src = StaticAssets.urlOf(GREEN_CHECK) } }
-                  if (maxFound) rawHtml("&hellip;")
+                  repeat(minOf(cnt, maxCnt)) { img { src = StaticAssets.urlOf(GREEN_CHECK) } }
+                  if (cnt > maxCnt) rawHtml("&hellip;")
                 }
               }
             }
@@ -143,9 +131,9 @@ internal object LanguageGroupPage {
 
             repeat(rows) { i ->
               tr {
-                groups[i].also { group -> groupItem(user, group) }
-                groups.elementAtOrNull(i + rows)?.also { groupItem(user, it) } ?: td {}
-                groups.elementAtOrNull(i + (2 * rows))?.also { groupItem(user, it) } ?: td {}
+                groups[i].also { groupItem(it) }
+                groups.elementAtOrNull(i + rows)?.also { groupItem(it) } ?: td {}
+                groups.elementAtOrNull(i + (2 * rows))?.also { groupItem(it) } ?: td {}
               }
             }
           }
