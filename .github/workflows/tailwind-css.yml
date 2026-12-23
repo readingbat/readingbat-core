@@ -18,11 +18,17 @@ jobs:
     # the Kotlin sources it scans can land without the stylesheet being rebuilt, and nothing
     # would notice -- which is exactly how it went stale during the accessibility pass.
     #
-    # This job runs on Apple silicon because the vendored CLI (bin/tailwindcss-v4) is a
-    # Mach-O arm64 binary. Using the same binary developers use is what makes a byte-for-byte
-    # comparison meaningful: a different platform build of the same Tailwind version is not
-    # guaranteed to produce identical minified output.
-    runs-on: macos-latest
+    # The vendored CLI (bin/tailwindcss-v4) runs only on Apple silicon, and GitHub often has no
+    # such runner free: jobs failed after waiting 15 minutes for one. So this job downloads the
+    # Linux build of the same version, whose output is byte-for-byte the same. At over 100 MB,
+    # that build is too large for GitHub to accept in the repo.
+    runs-on: ubuntu-latest
+
+    env:
+      # Update these with bin/tailwindcss-v4 (see bin/README.md). The hash is the one that the
+      # release's sha256sums.txt gives for tailwindcss-linux-x64.
+      TAILWIND_VERSION: "4.2.1"
+      TAILWIND_SHA256: 39e8d4e24b3c83b0a6e69e100a972fbc75d5fef8dce47b3ddac3cf92dea81fe3
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,10 +47,20 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
 
+      # Tailwind looks for class names in every file of the checkout, bin/tailwindcss-v4 included,
+      # so the download goes outside it and the vendored file stays: either would change the output.
+      - name: Download the Linux build of Tailwind
+        run: |
+          cli="$RUNNER_TEMP/tailwindcss"
+          curl -fsSL --retry 3 --retry-all-errors -o "$cli" \
+            "https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}/tailwindcss-linux-x64"
+          echo "$TAILWIND_SHA256  $cli" | sha256sum -c -
+          chmod +x "$cli"
+
       # Invoke the Gradle task rather than the CLI directly, so the input paths and the
       # --minify flag stay defined in exactly one place (readingbat-core/build.gradle.kts).
       - name: Regenerate Tailwind CSS
-        run: ./gradlew :readingbat-core:tailwindBuild
+        run: ./gradlew :readingbat-core:tailwindBuild -PtailwindCli="$RUNNER_TEMP/tailwindcss"
 
       - name: Fail if the checked-in stylesheet is stale
         run: |

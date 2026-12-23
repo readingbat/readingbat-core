@@ -18,7 +18,11 @@ git update-index --assume-unchanged bin/tailwindcss-v4
 
 ### Updating the binary
 
-If you need to update `tailwindcss-v4`, temporarily undo the flag first:
+The `Tailwind CSS` workflow regenerates the stylesheet with the Linux build of the same version. When you update
+`tailwindcss-v4`, set `TAILWIND_VERSION` and `TAILWIND_SHA256` in `.github/workflows/tailwind-css.yml` to match; the
+release's `sha256sums.txt` lists the hash of `tailwindcss-linux-x64`.
+
+If you set the flag above, undo it while you commit the new binary:
 
 ```sh
 git update-index --no-assume-unchanged bin/tailwindcss-v4

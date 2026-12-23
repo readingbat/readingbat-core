@@ -314,7 +314,8 @@ serving the files itself either way.
 
 - **`static/tailwind.css` is a checked-in build artifact that only regenerates on macOS** (the `isMac` guard in
   `readingbat-core/build.gradle.kts`), so editing the CSS or Kotlin sources anywhere else leaves it stale with no local
-  signal. CI catches it.
+  signal. CI catches it, with the Linux build of the same Tailwind version: update `TAILWIND_VERSION` and
+  `TAILWIND_SHA256` in `tailwind-css.yml` along with `bin/tailwindcss-v4`.
 - Tailwind scans Kotlin sources by regex (`@source "../../kotlin/**/*.kt"`) and cannot evaluate expressions, so a class
   name must appear as a complete literal. Build them in `TwClasses.kt`, never by string concatenation.
 - **Never signal state by color alone** (WCAG 2.1 §1.4.1) — pair every color with text or an icon. Answer results are

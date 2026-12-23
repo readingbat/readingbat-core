@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **GitHub repos are read as one archive per repo**, instead of about seven API calls for each challenge group. Without `GITHUB_OAUTH` or `~/.github` credentials they are now read anonymously, where listing a repo's files used to fail
 - **A challenge's script is stopped after two minutes.** One that never ended would have held up every later content update
 - "Reset ReadingBat Content" on the system admin page builds the content once, not twice, and other admin commands no longer wait for it. "Delete all content in content cache" deletes the stored content. "Reset Challenges Cache" leaves stored answers alone, since computing them again would give the same ones. `sysAdminRoutes` lost its `resetContentFunc` parameter
+- **The Tailwind CSS check runs on Linux**, with the Linux build of the same Tailwind version, checked against its published SHA-256 hash. GitHub often had no macOS arm64 runner free, so the job failed after waiting 15 minutes, and `make release` needs it to pass
 
 ### Removed
 

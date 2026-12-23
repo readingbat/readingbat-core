@@ -89,12 +89,15 @@ extensions.configure<DokkaExtension> {
 
 // Tailwind CSS v4 build via standalone CLI
 // Usage: ./gradlew :readingbat-core:tailwindBuild
+// The vendored CLI runs only on macOS arm64, so tailwind-css.yml passes the Linux build it downloads as -PtailwindCli.
+val tailwindCli = providers.gradleProperty("tailwindCli").getOrElse("./bin/tailwindcss-v4")
+
 tasks.register<Exec>("tailwindBuild") {
   group = "frontend"
   description = "Build Tailwind CSS output from Kotlin source files"
   workingDir = rootProject.projectDir
   commandLine(
-    "./bin/tailwindcss-v4",
+    tailwindCli,
     "-i", "readingbat-core/src/main/resources/css/tailwind-input.css",
     "-o", "readingbat-core/src/main/resources/static/tailwind.css",
     "--minify",
@@ -106,13 +109,13 @@ tasks.register<Exec>("tailwindBuildFull") {
   description = "Build Tailwind CSS output from Kotlin source files (unminified)"
   workingDir = rootProject.projectDir
   commandLine(
-    "./bin/tailwindcss-v4",
+    tailwindCli,
     "-i", "readingbat-core/src/main/resources/css/tailwind-input.css",
     "-o", "readingbat-core/src/main/resources/static/tailwind.css",
   )
 }
 
-// BranchWorkflowTest and ReleasePrsTest read the workflows, dependabot.yml, the Makefile, and scripts/ from the root,
+// The tests in com.readingbat.ci read the workflows, dependabot.yml, the Makefile, and scripts/ from the root,
 // so a change to them reruns the tests instead of restoring them from the cache.
 tasks.test {
   inputs.dir(rootProject.file(".github")).withPropertyName("githubConfig").withPathSensitivity(PathSensitivity.RELATIVE)
