@@ -108,10 +108,11 @@ internal object ChallengeGroupPage {
         val activeTeachingClassCode = queryActiveTeachingClassCode(user)
         val enrollees = activeTeachingClassCode.fetchEnrollees()
         val msg = Message(queryParam(MSG))
+        val showProgress = activeTeachingClassCode.isNotEnabled
+        val completed = if (showProgress) ChallengeProgressService.completedChallenges(user) else emptySet()
 
         fun TR.displayFunctionCall(user: User?, challenge: Challenge) {
           val challengeName = challenge.challengeName
-          val allCorrect = ChallengeProgressService.isCorrect(user, challenge.md5())
 
           td(
             classes =
@@ -122,8 +123,8 @@ internal object ChallengeGroupPage {
             else
             TwClasses.FUNC_ITEM2,
             ) {
-            if (activeTeachingClassCode.isNotEnabled)
-              img { src = StaticAssets.urlOf(if (allCorrect) GREEN_CHECK else WHITE_CHECK) }
+            if (showProgress)
+              img { src = StaticAssets.urlOf(if (challenge.md5() in completed) GREEN_CHECK else WHITE_CHECK) }
 
             val challengePath = pathOf(CHALLENGE_ROOT, languageName, groupName, challengeName)
             a(classes = "text-[110%] pl-0.5") {
