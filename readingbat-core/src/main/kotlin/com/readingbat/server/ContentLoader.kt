@@ -21,6 +21,7 @@ import com.pambrose.common.util.FileSource
 import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.runCatchingCancellable
 import com.readingbat.BuildConfig
+import com.readingbat.dsl.BuildInputs
 import com.readingbat.dsl.ChallengeSnapshot
 import com.readingbat.dsl.ContentSnapshot
 import com.readingbat.dsl.ContentSources
@@ -50,8 +51,10 @@ import kotlin.time.TimeSource
  * Loads the server's content, and keeps it up to date.
  *
  * With a [store], the server starts with the content and answers stored there, and builds them again only when the DSL
- * file, something the content uses in a GitHub repo, or readingbat-core has changed. Until the new content is complete, the server keeps the content it has. It also keeps it if any part of the new content fails to load,
- * since what is left would otherwise look like content that someone had deleted.
+ * file, something the content uses in a GitHub repo, or readingbat-core has changed.
+ *
+ * Until new content is complete, the server keeps the content it has. It also keeps it if any part of the new content
+ * fails to load, since what is left would otherwise look like content that someone had deleted.
  *
  * Without a [store], or if some of the content is in local files, which have no commit to compare, the content is
  * loaded once, and again on [rebuild].
@@ -101,7 +104,7 @@ internal class ContentLoader(
     mutex.withLock {
       val stored = store?.load()
       if (stored != null) {
-        serve(stored, stored.toContent(ContentSources(reader, stored.commits, pinned = true)))
+        serve(stored, stored.toContent(newSources(stored.inputs.commits)))
         logger.info { "Restored ${stored.describe()} from the DBMS" }
         checkForChanges()
       } else {
@@ -126,48 +129,50 @@ internal class ContentLoader(
   fun deleteStored(): Boolean = store?.delete() ?: false
 
   private suspend fun checkForChanges() {
-    val current = snapshot
-    val served = content
     // Local files have no commit to compare, so content that has any is only loaded again on request
-    if (served != null && current == null && lastFailure == null) return
+    if (content != null && snapshot == null && lastFailure == null) return
 
-    val (dslHash, heads) =
+    val failed = lastFailure?.takeUnless { it.isDue() }
+    val (heads, sources, unchanged) =
       runCatching {
-        val repos = (current?.commits.orEmpty() + lastFailure?.commits.orEmpty()).map { it.repo }.distinct()
-        dslHash() to repos.map { RepoCommit(it, reader.headSha(it)) }
+        val dslHash = dslHash()
+        // With another DSL file or version of core, what was built is out of date whatever its repos hold now, and they
+        // may be gone. The failure goes first, since it is the newer of the two.
+        val known =
+          listOfNotNull(failed?.inputs, snapshot?.inputs)
+            .filter { it.coreVersion == coreVersion && it.dslHash == dslHash }
+        val heads = known.flatMap { it.commits }.map { it.repo }.distinct().map { RepoCommit(it, reader.headSha(it)) }
+        val sources = newSources(heads)
+        Triple(heads, sources, known.firstOrNull { it.repos.all(sources::hasSame) })
       }.getOrElse { e ->
         logger.warn(e) { "Unable to check for changed content" }
         return
       }
 
-    val sources = newSources(heads)
-    if (current != null && served != null && current.isCurrent(dslHash, heads)) {
-      val complete = evaluate(current, served)
-      if (complete != current) {
-        snapshot = complete
-        store?.save(complete)
-      }
-    } else if (lastFailure?.isWorthRetrying(dslHash, heads) == false) {
-      logger.info { "The content that failed to load hasn't changed" }
-    } else if (current != null && current.isSameIn(sources, dslHash)) {
-      logger.info { "Nothing the content uses has changed at ${heads.joinToString()}" }
-      lastFailure = null
-      val moved = current.movedTo(heads)
-      serve(moved, moved.toContent(sources))
-      store?.save(moved)
-    } else {
+    if (unchanged == null) {
       build(sources)
+    } else if (failed != null && unchanged === failed.inputs) {
+      logger.info { "The content that failed to load hasn't changed" }
+      failed.inputs = unchanged.movedTo(heads)
+    } else {
+      lastFailure = null
+      keep(unchanged.movedTo(heads))
     }
   }
 
-  private fun ContentSnapshot.isCurrent(dslHash: String, heads: List<RepoCommit>) =
-    coreVersion == this@ContentLoader.coreVersion && this.dslHash == dslHash && heads.containsAll(commits)
+  /** Goes on serving the content, which is the same when made from [inputs], and adds any answers it lacks. */
+  private suspend fun keep(inputs: BuildInputs) {
+    val current = checkNotNull(snapshot)
+    val served = checkNotNull(content)
+    val moved = current.copy(inputs = inputs)
+    if (moved != current)
+      logger.info { "Nothing the content uses has changed at ${inputs.commits.joinToString()}" }
+    served.origin = moved.origin
 
-  /** Whether a build from [sources] would give the same, as after a push that only changed a README. */
-  private fun ContentSnapshot.isSameIn(sources: ContentSources, dslHash: String) =
-    coreVersion == this@ContentLoader.coreVersion && this.dslHash == dslHash &&
-      // This downloads the repos that have a new commit. If one can't be, the build fails on it too, and handles that.
-      runCatching { inputs.all { sources.hasSame(it) } }.getOrDefault(false)
+    val complete = evaluate(moved, served)
+    snapshot = complete
+    if (complete != current) store?.save(complete)
+  }
 
   /** Returns sources that read the repos in [heads] at those commits, and any other repo at its newest. */
   private fun newSources(heads: List<RepoCommit> = []) = ContentSources(reader, heads, pinned = store != null)
@@ -186,23 +191,29 @@ internal class ContentLoader(
       runCatching { evalContentDsl(FileSource(dslFileName), variableName, sources).apply { clearContentMap() } }
 
     loaded.mapCatching {
+      sources.requireComplete()
       if (store == null) null else it.toSnapshot(coreVersion, dslHash())
     }.onSuccess { built ->
       lastFailure = null
-      if (built == null)
+      if (built == null) {
+        // A stored snapshot is now of content that this site no longer has
+        store?.delete()
         serveUnstored(loaded.getOrThrow(), logId)
-      else
+      } else {
         serveStored(built.withAnswersFrom(previous), sources, logId)
+      }
       log("Loaded content using $variableName in $dslFileName in ${start.elapsedNow().inWholeSeconds}s", logId)
     }.onFailure { e ->
       metrics.contentBuildFailedCount.labelValues(agentLaunchId()).inc()
-      lastFailure = FailedBuild(runCatching { dslHash() }.getOrDefault(""), sources.commits, e.isTransient())
+      val inputs = BuildInputs(coreVersion, runCatching { dslHash() }.getOrDefault(""), sources.inputs)
+      lastFailure = FailedBuild(inputs, e.isTransient())
       val partial = loaded.getOrNull()
       if (content != null) {
         logger.error(e) { "Content load failed; still serving the previous content" }
       } else if (partial != null) {
         logger.error(e) { "Content load failed; serving the part that loaded" }
-        serve(null, partial)
+        // With a store, the next check tries again, and doesn't wait for the answers of a part
+        if (store == null) serveUnstored(partial, logId) else serve(null, partial)
       } else {
         logger.error(e) { "Content load failed; user-facing routes will keep serving the loading page" }
       }
@@ -214,8 +225,6 @@ internal class ContentLoader(
 
   /** Serves content that can't be stored, and then loads its challenges, so that none is slow on its first use. */
   private suspend fun serveUnstored(loaded: ReadingBatContent, logId: String) {
-    // A stored snapshot is now of content that this site no longer has
-    store?.delete()
     serve(null, loaded)
     if (loaded.cacheChallenges) {
       val challenges = loaded.allChallenges
@@ -280,7 +289,7 @@ internal class ContentLoader(
       .getOrNull()
 
   private fun ContentSnapshot.describe() =
-    "$evaluatedCount of ${challenges.size} challenges evaluated from ${commits.joinToString()}"
+    "$evaluatedCount of ${challenges.size} challenges evaluated from ${inputs.commits.joinToString()}"
 
   private inner class Progress(val total: Int, private val logId: String) {
     private var count = 0
@@ -292,16 +301,11 @@ internal class ContentLoader(
     }
   }
 
-  /** What a build that failed was made from. A script that doesn't compile won't until one of these changes. */
-  private inner class FailedBuild(
-    private val dslHash: String,
-    val commits: List<RepoCommit>,
-    private val transient: Boolean,
-  ) {
+  /** A build that failed. A script that doesn't compile won't until one of its [inputs] changes. */
+  private inner class FailedBuild(var inputs: BuildInputs, private val transient: Boolean) {
     private val time = timeSource.markNow()
 
-    fun isWorthRetrying(dslHash: String, heads: List<RepoCommit>) =
-      transient || dslHash != this.dslHash || !heads.containsAll(commits) || time.elapsedNow() >= RETRY_INTERVAL
+    fun isDue() = transient || time.elapsedNow() >= RETRY_INTERVAL
   }
 
   companion object {

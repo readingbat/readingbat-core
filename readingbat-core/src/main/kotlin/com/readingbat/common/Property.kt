@@ -312,8 +312,7 @@ sealed class Property(
     Property(
       propertyValue = "$READINGBAT.$CONTENT.checkIntervalMins",
       initFunc = {
-        val default = 10
-        val configured = configValue(it, default.toString()).toIntOrNull() ?: default
+        val configured = parseIntEnv(propertyName, configValueOrNull(it)?.getString(), 10)
         setProperty(EnvVar.CONTENT_CHECK_INTERVAL_MINS.getEnv(configured).coerceAtLeast(0).toString())
       },
     )

@@ -39,21 +39,14 @@ import kotlin.time.Instant
  * [ReadingBatContent] without a script engine or GitHub.
  *
  * Increase [FORMAT_VERSION] with any change to these classes that a stored snapshot can't be read through.
- *
- * @property coreVersion the readingbat-core version that evaluated it
- * @property dslHash identifies the server's own DSL file, which isn't in any of [inputs]
- * @property inputs what it was made from in each repo
  */
 @Serializable
 internal data class ContentSnapshot(
-  val coreVersion: String,
-  val dslHash: String,
-  val inputs: List<RepoInputs>,
+  val inputs: BuildInputs,
   val groups: List<GroupSnapshot>,
   val built: Instant = nowInstant(),
 ) {
-  /** The commit each repo was read at. */
-  val commits get() = inputs.map { it.commit }
+  val origin get() = ContentOrigin(built, inputs.commits)
 
   val challenges get() = groups.flatMap { it.challenges }
 
@@ -65,10 +58,6 @@ internal data class ContentSnapshot(
     return mapChallenges { it.copy(evaluated = it.key?.let(known::get)) }
   }
 
-  /** Returns a copy that says it was read at [heads], for commits that have the same [inputs]. */
-  fun movedTo(heads: List<RepoCommit>): ContentSnapshot =
-    copy(inputs = inputs.map { input -> input.copy(commit = heads.single { it.repo == input.commit.repo }) })
-
   /** Returns a copy with what [change] returns in place of each challenge. */
   inline fun mapChallenges(change: GroupSnapshot.(ChallengeSnapshot) -> ChallengeSnapshot): ContentSnapshot =
     copy(groups = groups.map { group -> group.copy(challenges = group.challenges.map { group.change(it) }) })
@@ -79,7 +68,7 @@ internal data class ContentSnapshot(
    */
   fun toContent(sources: ContentSources): ReadingBatContent =
     ReadingBatContent(sources).also { content ->
-      content.origin = ContentOrigin(built, commits)
+      content.origin = origin
       groups.forEach { it.addTo(content) }
     }
 
@@ -88,7 +77,7 @@ internal data class ContentSnapshot(
   }
 }
 
-/** When the snapshot that a content was restored from was built, and the commits it was built from. */
+/** When the snapshot that a content was restored from was built, and the newest commits known to give the same. */
 internal class ContentOrigin(val built: Instant, val commits: List<RepoCommit>)
 
 /** @property name the group's full name, with the prefix that an include gave it */
@@ -196,12 +185,12 @@ internal val Challenge.declaredReturnType: ReturnType
  * Returns this content as a snapshot, with no answers yet, or null if part of it isn't in a GitHub repo: nothing says
  * when such a part changes, so a stored copy could go stale unnoticed.
  *
- * Throws an exception if an include failed, since the empty content in its place would look like what the repo holds.
+ * Throws an exception if an include failed: see [ContentSources.requireComplete].
  */
 internal fun ReadingBatContent.toSnapshot(coreVersion: String, dslHash: String): ContentSnapshot? {
-  sources.failures.firstOrNull()?.let { throw IllegalStateException("Unable to load all of the content", it) }
+  sources.requireComplete()
   val groups = languages.flatMap { it.challengeGroups }.map { it.toSnapshot(coreVersion) ?: return null }
-  return ContentSnapshot(coreVersion, dslHash, sources.inputs, groups)
+  return ContentSnapshot(BuildInputs(coreVersion, dslHash, sources.inputs), groups)
 }
 
 private fun ChallengeGroup<*>.toSnapshot(coreVersion: String): GroupSnapshot? {

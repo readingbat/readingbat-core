@@ -24,14 +24,14 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 private val envVarLogger = KotlinLogging.logger {}
 
 /**
- * Parses an environment variable [raw] value as an Int, falling back to [default] when it is unset
+ * Parses the [raw] value of a setting as an Int, falling back to [default] when it is unset
  * or not a valid integer. A malformed value is logged and ignored rather than crashing startup
  * (the previous `toInt()` threw `NumberFormatException`).
  */
 internal fun parseIntEnv(name: String, raw: String?, default: Int): Int {
   if (raw == null) return default
   return raw.toIntOrNull() ?: default.also {
-    envVarLogger.warn { "Invalid integer for env var $name: '$raw'; using default $default" }
+    envVarLogger.warn { "Invalid integer for $name: '$raw'; using default $default" }
   }
 }
 

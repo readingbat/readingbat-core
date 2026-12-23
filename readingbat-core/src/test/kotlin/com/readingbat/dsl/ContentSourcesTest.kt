@@ -85,7 +85,8 @@ class ContentSourcesTest : StringSpec() {
       sources.fileNames(python, "src/main/java/warmup1") shouldContainExactly ["other.py"]
       reader.filesCalls shouldBe 2
       reader.headCalls shouldBe 2
-      sources.commits shouldContainExactlyInAnyOrder [RepoCommit(java, "sha1"), RepoCommit(python, "sha2")]
+      sources.inputs.map { it.commit } shouldContainExactlyInAnyOrder
+        [RepoCommit(java, "sha1"), RepoCommit(python, "sha2")]
     }
 
     "a pinned read comes from the commit's download and keeps to that commit after a push" {
@@ -128,7 +129,8 @@ class ContentSourcesTest : StringSpec() {
 
       fun isSameWith(changed: Map<String, String>): Boolean {
         reader.push(java, "sha2", changed)
-        return ContentSources(reader, pinned = true).hasSame(inputs)
+        val newSources = ContentSources(reader, pinned = true)
+        return newSources.hasSame(inputs).also { newSources.inputs.shouldBeEmpty() }
       }
       isSameWith(files) shouldBe true
       isSameWith(files + ("README.md" to "two")) shouldBe true

@@ -18,12 +18,11 @@
 package com.readingbat.server
 
 import com.readingbat.dsl.GitHubTestContent
-import com.readingbat.dsl.toSnapshot
+import com.readingbat.dsl.GitHubTestContent.snapshot
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -33,8 +32,7 @@ import org.jetbrains.exposed.v1.jdbc.update
 
 /** Tests that stored content comes back unchanged, and that content which can't be read never stops a server. */
 class ContentSnapshotStoreTest : StringSpec() {
-  private fun snapshot(coreVersion: String = "1.0") =
-    GitHubTestContent.create().toSnapshot(coreVersion, "hash").shouldNotBeNull()
+  private fun snapshot(coreVersion: String = "1.0") = GitHubTestContent.create().snapshot(coreVersion)
 
   private fun newStore(site: String = "site-${System.nanoTime()}") = site to DbmsSnapshotStore(site)
 
@@ -65,7 +63,7 @@ class ContentSnapshotStoreTest : StringSpec() {
       val (site, store) = newStore()
       store.save(snapshot("1.0"))
       store.save(snapshot("2.0"))
-      store.load()?.coreVersion shouldBe "2.0"
+      store.load()?.inputs?.coreVersion shouldBe "2.0"
       val rows =
         transaction { ContentSnapshotsTable.selectAll().where { ContentSnapshotsTable.siteKey eq site }.count() }
       rows shouldBe 1

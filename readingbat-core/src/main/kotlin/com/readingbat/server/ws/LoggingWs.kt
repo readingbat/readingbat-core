@@ -172,7 +172,7 @@ internal object LoggingWs {
   }
 
   /** Clears the answers of [content], unless they are stored, and returns what to tell the admin. */
-  private fun resetCache(content: ReadingBatContent): String {
+  fun resetCache(content: ReadingBatContent): String {
     // The same answers would be computed again, while people wait for them
     if (content.origin != null)
       return "Challenge cache not reset -- \"Reset ReadingBat Content\" computes stored answers again"

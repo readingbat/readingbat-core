@@ -22,6 +22,7 @@ import com.pambrose.common.util.OwnerType.Organization
 import com.readingbat.dsl.ReturnType.BooleanArrayType
 import com.readingbat.dsl.ReturnType.FloatType
 import com.readingbat.dsl.ReturnType.StringArrayType
+import io.kotest.matchers.nulls.shouldNotBeNull
 import java.io.File
 
 /** Content in a GitHub repo, backed by this repo's own test challenges, for tests of loading and storing it. */
@@ -43,6 +44,8 @@ internal object GitHubTestContent {
   fun reader() = FakeRepoReader().apply { push(repo, "sha1", files) }
 
   fun sources(reader: RepoReader = reader()) = ContentSources(reader, pinned = true)
+
+  fun ReadingBatContent.snapshot(coreVersion: String = "1.0") = toSnapshot(coreVersion, "hash").shouldNotBeNull()
 
   /** The content the DSL makes: challenges in every language, included with a prefix as readingbat-site does. */
   fun create(sources: ContentSources = sources()): ReadingBatContent =

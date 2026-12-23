@@ -18,8 +18,8 @@
 package com.readingbat.server.ws
 
 import com.readingbat.dsl.GitHubTestContent
+import com.readingbat.dsl.GitHubTestContent.snapshot
 import com.readingbat.dsl.ReadingBatContent
-import com.readingbat.dsl.toSnapshot
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.pages.AdminPage.contentStatusRows
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CACHE
@@ -29,11 +29,9 @@ import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.ints.shouldBeGreaterThan
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.launch
 import kotlinx.html.stream.createHTML
 import kotlinx.html.table
 import java.util.concurrent.CopyOnWriteArrayList
@@ -45,7 +43,7 @@ class ContentAdminTest : StringSpec() {
     beforeEach { initTestProperties() }
 
     "a content reset runs once, and other commands don't wait for it" {
-      var content = GitHubTestContent.create()
+      val content = GitHubTestContent.create()
       val resets = CopyOnWriteArrayList<String>()
       val finish = CompletableDeferred<Unit>()
       LoggingWs.initThreads({ content }) { logId ->
@@ -63,21 +61,16 @@ class ContentAdminTest : StringSpec() {
         publishAdminCommand(RESET_CACHE, "log1")
         eventually(10.seconds) { content.functionInfoMap.size shouldBe 0 }
         resets shouldContainExactly ["log1"]
-
-        // Clearing the answers of stored content would only slow down its challenges
-        content = content.toSnapshot("1.0", "hash").shouldNotBeNull().toContent(GitHubTestContent.sources())
-        content.java["Java Tests"]["StringListTest1"].functionInfo()
-        val messages = CopyOnWriteArrayList<String>()
-        val collector = launch { LoggingWs.logWsReadFlow.collect { if (it.logId == "log2") messages += it.text } }
-        eventually(10.seconds) { LoggingWs.logWsReadFlow.subscriptionCount.value shouldBeGreaterThan 1 }
-        publishAdminCommand(RESET_CACHE, "log2")
-        // Other tests in this JVM may have started command processors of their own, which answer too
-        eventually(10.seconds) { messages.any { "Reset ReadingBat Content" in it } shouldBe true }
-        collector.cancel()
-        content.functionInfoMap.size shouldBe 1
       } finally {
         finish.complete(Unit)
       }
+    }
+
+    "a cache reset leaves stored answers alone" {
+      val content = GitHubTestContent.create().snapshot().toContent(GitHubTestContent.sources())
+      content.java["Java Tests"]["StringListTest1"].functionInfo()
+      LoggingWs.resetCache(content) shouldContain "Reset ReadingBat Content"
+      content.functionInfoMap.size shouldBe 1
     }
 
     "the admin pages count the content's challenges, and say what it was built from or that it isn't stored" {
@@ -89,7 +82,7 @@ class ContentAdminTest : StringSpec() {
       content.rows() shouldContain "<td>7</td>"
       content.rows() shouldContain "Not stored in the DBMS"
 
-      val snapshot = content.toSnapshot("1.0", "hash").shouldNotBeNull()
+      val snapshot = content.snapshot()
       val restored = snapshot.toContent(sources).rows()
       restored shouldContain "<td>7</td>"
       restored shouldContain "<td>${snapshot.built}</td>"

@@ -224,8 +224,8 @@ script engines:
 2. **`ReadingBatContent`** holds three `LanguageGroup`s: `java`, `python`, `kotlin`
 3. Each `LanguageGroup` contains `ChallengeGroup`s, each containing `Challenge`s
 4. Content can be loaded from local files (`FileSystemSource`) or GitHub repos (`GitHubContent`)
-5. **`ContentDsl.kt`** handles reading and evaluating DSL code — `readContentDsl()` reads source, `evalContentDsl()`
-   evaluates it via Kotlin scripting
+5. **`ContentDsl.kt`** handles DSL code — `evalContentDsl()` reads it through `ContentSources` and evaluates it via
+   Kotlin scripting
 6. The DSL file and variable name are configured via `Property.DSL_FILE_NAME` and `Property.DSL_VARIABLE_NAME` (HOCON
    properties)
 

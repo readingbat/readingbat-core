@@ -159,7 +159,7 @@ class ContentLoaderTest : StringSpec() {
         loader.check()
         served shouldHaveSize 2
         served.last().computed() shouldContainExactly ["float_test"]
-        store.stored?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
+        store.stored?.inputs?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
         store.saved shouldHaveSize 1
 
         loader.check()
@@ -216,25 +216,28 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
-    "a push that undoes a broken one goes back to the stored content without building it" {
-      val stored = storedContent()
-      with(Server(store = FakeStore(stored))) {
+    "a new commit that can't be downloaded doesn't build the content, and the next check catches up" {
+      with(Server(store = FakeStore(storedContent()))) {
         loader.start()
-        reader.push(included, "java2", javaFiles("this is not Kotlin"))
+        reader.push(site, "site2", GitHubTestContent.files + ("README.md" to "changed"))
+        reader.downloadFailure = IOException("GitHub is down")
         loader.check()
-        reader.push(included, "java3", javaFiles())
+        reader.filesCalls shouldBe 1
+
+        reader.downloadFailure = null
         loader.check()
-        served.last().origin?.built shouldBe stored.built
-        store.stored?.commits.orEmpty().map { it.sha } shouldContainExactly ["java3", "site1"]
+        reader.filesCalls shouldBe 2
+        store.stored?.inputs?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
       }
     }
 
-    "a repo that the content no longer uses isn't checked any more" {
+    "a repo that the content no longer uses isn't checked any more, even if it is gone" {
       with(Server(store = FakeStore(storedContent()))) {
+        reader.delete(included)
         siteFile.writeText(SITE_DSL.lines().filterNot { "GitHubContent" in it }.joinToString("\n"))
         loader.start()
         served.last().names() shouldContainExactly ALL - "StringListTest1"
-        store.stored?.commits.orEmpty().map { it.repo } shouldContainExactly [site]
+        store.stored?.inputs?.commits.orEmpty().map { it.repo } shouldContainExactly [site]
       }
     }
 
@@ -244,12 +247,13 @@ class ContentLoaderTest : StringSpec() {
         served shouldHaveSize 2
         served.first().computed().shouldBeEmpty()
         served.last().computed() shouldContainExactly ALL
-        store.stored?.coreVersion shouldBe "2.0"
+        store.stored?.inputs?.coreVersion shouldBe "2.0"
       }
     }
 
-    "content that doesn't compile is not served or stored, and is retried hourly or when it changes" {
-      with(Server(store = FakeStore(storedContent()))) {
+    "content that doesn't compile is retried hourly or when it changes, and undoing it needs no build" {
+      val stored = storedContent()
+      with(Server(store = FakeStore(stored))) {
         loader.start()
         reader.push(included, "java2", javaFiles("this is not Kotlin"))
         loader.check()
@@ -261,13 +265,19 @@ class ContentLoaderTest : StringSpec() {
         time += ContentLoader.RETRY_INTERVAL
         loader.check()
         reader.filesCalls shouldBe 4
-        served shouldHaveSize 1
+
+        // Only java3 is downloaded, to see that what doesn't compile is still there
+        reader.push(included, "java3", javaFiles("this is not Kotlin") + ("README.md" to "changed"))
+        repeat(2) { loader.check() }
+        reader.filesCalls shouldBe 5
         store.saved.shouldBeEmpty()
 
-        reader.push(included, "java3", javaFiles())
+        reader.push(included, "java4", javaFiles())
         loader.check()
-        served shouldHaveSize 2
-        served.last().names() shouldContainExactly ALL
+        reader.filesCalls shouldBe 6
+        served.single().names() shouldContainExactly ALL
+        served.single().origin?.built shouldBe stored.built
+        store.stored?.inputs?.commits.orEmpty().map { it.sha } shouldContainExactly ["java4", "site1"]
       }
     }
 
@@ -282,7 +292,7 @@ class ContentLoaderTest : StringSpec() {
         reader.failure = null
         reader.push(site, "site2", GitHubTestContent.files)
         loader.check()
-        served shouldHaveSize 2
+        served.last().origin?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
       }
     }
 
@@ -325,9 +335,10 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
-    "a restart evaluates the challenges that the last run didn't get to" {
+    "a restart evaluates the challenges that the last run didn't get to, whatever was pushed since" {
       val partial = storedContent().mapChallenges { if (it.name == "float_test") it.copy(evaluated = null) else it }
       with(Server(store = FakeStore(partial))) {
+        reader.push(included, "java2", javaFiles() + ("README.md" to "changed"))
         loader.start()
         served shouldHaveSize 1
         store.stored?.evaluatedCount shouldBe ALL.size
@@ -381,6 +392,23 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
+    "without a store, a rebuild that can't load an include keeps the content being served" {
+      with(Server(isCaching = false)) {
+        loader.start()
+        reader.push(included, "java2", javaFiles("this is not Kotlin"))
+        loader.rebuild("")
+        served.single().names() shouldContainExactly ALL
+      }
+    }
+
+    "without a store, a first start with an include that fails still evaluates the rest" {
+      with(Server(isCaching = false)) {
+        reader.push(included, "java2", javaFiles("this is not Kotlin"))
+        loader.start()
+        served.single().functionInfoMap.size shouldBe ALL.size - 1
+      }
+    }
+
     "a DSL file that can't be loaded doesn't stop the loader" {
       siteFile.writeText("not Kotlin")
       with(Server()) {
@@ -397,9 +425,10 @@ class ContentLoaderTest : StringSpec() {
         val job = launch { loader.run() }
         eventually(1.minutes) { served shouldHaveSize 1 }
         reader.push(site, "site2", GitHubTestContent.files + ("$KOTLIN_DIR/unused.txt" to "x"))
-        eventually(1.minutes) { served shouldHaveSize 2 }
+        eventually(1.minutes) {
+          served.last().origin?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
+        }
         job.cancelAndJoin()
-        served.last().origin?.commits.orEmpty().map { it.sha } shouldContainExactly ["java1", "site2"]
       }
     }
   }

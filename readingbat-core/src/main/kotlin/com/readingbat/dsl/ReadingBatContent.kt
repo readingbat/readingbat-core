@@ -86,6 +86,7 @@ class ReadingBatContent internal constructor(
   private val languageMap by lazy { languageList.associateBy { it.languageType } }
 
   /** Where a content restored from a snapshot came from, or null if this wasn't. */
+  @Volatile
   internal var origin: ContentOrigin? = null
 
   // contentMap will prevent reading the same content multiple times

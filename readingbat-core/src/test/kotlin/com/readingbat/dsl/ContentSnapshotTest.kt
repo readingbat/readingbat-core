@@ -23,6 +23,7 @@ import com.pambrose.common.util.pathOf
 import com.readingbat.TestData
 import com.readingbat.common.Constants.CHALLENGE_NOT_FOUND
 import com.readingbat.common.FunctionInfo
+import com.readingbat.dsl.GitHubTestContent.snapshot
 import com.readingbat.dsl.ReturnType.IntType
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestSupport.answerAllWith
@@ -41,7 +42,6 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.maps.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.ktor.client.request.get
@@ -51,9 +51,6 @@ import kotlinx.serialization.json.Json
 
 /** Tests that content restored from a stored snapshot is the content that was stored, answers included. */
 class ContentSnapshotTest : StringSpec() {
-  private fun ReadingBatContent.snapshot(coreVersion: String = "1.0") =
-    toSnapshot(coreVersion, "hash").shouldNotBeNull()
-
   private fun ContentSnapshot.throughJson() = Json.decodeFromString<ContentSnapshot>(Json.encodeToString(this))
 
   private suspend fun ContentSnapshot.withAnswers(): ContentSnapshot {
@@ -93,7 +90,7 @@ class ContentSnapshotTest : StringSpec() {
       val stored = content.snapshot().withAnswers().throughJson()
 
       val reader = GitHubTestContent.reader()
-      val restored = stored.toContent(ContentSources(reader, stored.commits, pinned = true))
+      val restored = stored.toContent(ContentSources(reader, stored.inputs.commits, pinned = true))
       restored.functionInfoMap shouldHaveSize restored.allChallenges.size
       restored.allChallenges.map { it.functionInfo().values() } shouldContainExactly
         content.allChallenges.map { it.functionInfo().values() }

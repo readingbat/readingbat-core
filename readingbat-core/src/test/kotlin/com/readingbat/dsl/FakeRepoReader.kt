@@ -27,6 +27,9 @@ internal class FakeRepoReader : RepoReader {
   /** Thrown by every call while set, as GitHub being down would be. */
   var failure: Exception? = null
 
+  /** Thrown by every download while set. */
+  var downloadFailure: Exception? = null
+
   var headCalls = 0
   var filesCalls = 0
   val filesRead: MutableList<String> = []
@@ -37,6 +40,11 @@ internal class FakeRepoReader : RepoReader {
     commits[RepoCommit(repo, sha)] = files
   }
 
+  /** Deletes [repo]'s branch. */
+  fun delete(repo: RepoRef) {
+    heads -= repo
+  }
+
   override fun headSha(repo: RepoRef): String {
     headCalls++
     failure?.let { throw it }
@@ -45,7 +53,7 @@ internal class FakeRepoReader : RepoReader {
 
   override fun files(commit: RepoCommit): Map<String, String> {
     filesCalls++
-    failure?.let { throw it }
+    (failure ?: downloadFailure)?.let { throw it }
     return commits[commit] ?: error("Unknown commit $commit")
   }
 

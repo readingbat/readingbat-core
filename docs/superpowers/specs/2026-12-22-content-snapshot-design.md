@@ -83,8 +83,9 @@ read in each repo, and the directories it listed, with a hash of them. If the ha
 snapshot just moves to that commit, for the price of one download. In the six months before this, none of the content
 repos' 37 commits changed challenge code, and each would have meant about a minute of compiling.
 
-A failed build is retried at the next check if an I/O error caused it, and otherwise hourly, or as soon as a commit
-changes, so a `Content.kt` that doesn't compile isn't compiled every 10 minutes.
+A failed build is retried at the next check if an I/O error caused it, and otherwise hourly, or as soon as something it
+used changes, so a `Content.kt` that doesn't compile isn't compiled every 10 minutes. A new commit that can't be
+downloaded doesn't start a build. The next check tries it again.
 
 Challenge scripts get a 2-minute limit, so an endless loop in a pushed challenge can't block every later update.
 

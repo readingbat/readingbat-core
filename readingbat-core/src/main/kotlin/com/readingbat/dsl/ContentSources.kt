@@ -28,6 +28,22 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
+ * What content was made from. The same inputs give the same content, and the same failures.
+ *
+ * @property coreVersion the version of readingbat-core
+ * @property dslHash identifies the server's own DSL file, which isn't in any of [repos]
+ */
+@Serializable
+internal data class BuildInputs(val coreVersion: String, val dslHash: String, val repos: List<RepoInputs>) {
+  /** The commit each repo was read at. */
+  val commits get() = repos.map { it.commit }
+
+  /** Returns these inputs at [heads], for commits that have the same ones. */
+  fun movedTo(heads: List<RepoCommit>): BuildInputs =
+    copy(repos = repos.map { input -> input.copy(commit = heads.single { it.repo == input.commit.repo }) })
+}
+
+/**
  * What content got from a repo at [commit].
  *
  * @property paths the files read, found or not, and the directories listed, which end in a slash
@@ -52,9 +68,12 @@ internal class ContentSources(
   commits: Collection<RepoCommit> = [],
   private val pinned: Boolean = false,
 ) {
-  private val shas = ConcurrentHashMap(commits.associate { it.repo to it.sha })
-  private val filesByRepo = ConcurrentHashMap<RepoRef, Map<String, String>>()
-  private val pathsByRepo = ConcurrentHashMap<RepoRef, MutableSet<String>>()
+  private class Download(val commit: RepoCommit, val files: Map<String, String>) {
+    val pathsRead: MutableSet<String> = ConcurrentHashMap.newKeySet()
+  }
+
+  private val shas = commits.associate { it.repo to it.sha }
+  private val downloads = ConcurrentHashMap<RepoRef, Download>()
 
   /** Why each include that couldn't be loaded failed. An include that fails is replaced with empty content. */
   val failures: MutableList<Throwable> = CopyOnWriteArrayList()
@@ -62,55 +81,48 @@ internal class ContentSources(
   /** The results for each challenge evaluated so far, by its id. */
   val functionInfoMap = ConcurrentHashMap<Int, FunctionInfo>()
 
-  /** The commit of each repo downloaded so far. One that was given a commit but never needed isn't among them. */
-  val commits: List<RepoCommit>
-    get() = filesByRepo.keys.map { RepoCommit(it, shas.getValue(it)) }.sortedBy { it.toString() }
-
-  /** What has been read from each repo downloaded so far. */
+  /** What has been read from each repo. One that was only given a commit, or compared, isn't among them. */
   val inputs: List<RepoInputs>
     get() =
-      commits.map { commit ->
-        val paths = pathsByRepo[commit.repo].orEmpty().sorted()
-        RepoInputs(commit, paths, hashOf(commit.repo, paths))
-      }
+      downloads.values
+        .filter { it.pathsRead.isNotEmpty() }
+        .map { download ->
+          val paths = download.pathsRead.sorted()
+          RepoInputs(download.commit, paths, hashOf(download.files, paths))
+        }
+        .sortedBy { it.commit.toString() }
 
   /** Whether reading what [inputs] names would give the same here, at what may be another commit of its repo. */
   fun hasSame(inputs: RepoInputs): Boolean =
-    inputs.commit.let { (repo, sha) -> shas[repo] == sha || hashOf(repo, inputs.paths) == inputs.hash }
+    inputs.commit.let { (repo, sha) ->
+      shas[repo] == sha || hashOf(download(repo).files, inputs.paths) == inputs.hash
+    }
 
-  private fun hashOf(repo: RepoRef, paths: List<String>): String {
-    val files = files(repo)
-    return md5Of(
-      paths.joinToString("\n") { path ->
-        "$path ${if (path.endsWith("/")) files.namesIn(path).sorted() else files[path]?.let { md5Of(it) }}"
-      },
-    )
+  /** Throws an exception if an include failed, since the empty content in its place would look like what the repo holds. */
+  fun requireComplete() {
+    failures.firstOrNull()?.let { throw IllegalStateException("Unable to load all of the content", it) }
   }
 
-  private fun addPath(repo: RepoRef, path: String) {
-    pathsByRepo.computeIfAbsent(repo) { ConcurrentHashMap.newKeySet() } += path
-  }
-
-  private fun files(repo: RepoRef) =
-    filesByRepo.computeIfAbsent(repo) {
-      reader.files(RepoCommit(repo, shas.computeIfAbsent(repo) { reader.headSha(repo) }))
+  private fun download(repo: RepoRef) =
+    downloads.computeIfAbsent(repo) {
+      val commit = RepoCommit(repo, shas[repo] ?: reader.headSha(repo))
+      Download(commit, reader.files(commit))
     }
 
   /** Returns the names of the files directly in [repo]'s directory [dir], or an empty list if there is none. */
   fun fileNames(repo: RepoRef, dir: String): List<String> {
     val path = "${normalize(dir)}/"
-    addPath(repo, path)
-    return files(repo).namesIn(path)
+    return download(repo).apply { pathsRead += path }.files.namesIn(path)
   }
 
   /** Returns the text of [repo]'s file at [path]. */
   fun read(repo: RepoRef, path: String): String {
     val normalized = normalize(path)
-    if (!pinned && !filesByRepo.containsKey(repo))
+    if (!pinned && !downloads.containsKey(repo))
       return reader.file(repo, normalized)
 
-    addPath(repo, normalized)
-    return files(repo)[normalized] ?: throw FileNotFoundException("$path is not in $repo")
+    return download(repo).apply { pathsRead += normalized }.files[normalized]
+      ?: throw FileNotFoundException("$path is not in $repo")
   }
 
   /** Returns the text of [source], through [read] if it is a file in a GitHub repo. */
@@ -138,6 +150,13 @@ internal class ContentSources(
     private val current = ThreadLocal<ContentSources?>()
 
     fun currentOrNew(): ContentSources = current.get() ?: ContentSources()
+
+    private fun hashOf(files: Map<String, String>, paths: List<String>) =
+      md5Of(
+        paths.joinToString("\n") { path ->
+          "$path ${if (path.endsWith("/")) files.namesIn(path).sorted() else files[path]?.let { md5Of(it) }}"
+        },
+      )
 
     /** Returns the names of the files directly in the directory [path], which ends in a slash. */
     private fun Map<String, String>.namesIn(path: String) =

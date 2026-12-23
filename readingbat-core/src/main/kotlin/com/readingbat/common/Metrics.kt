@@ -97,11 +97,11 @@ class Metrics {
       labelNames(AGENT_ID, ENDPOINT_NAME)
     }
 
-  // Time spent reading github directory contents
+  // Time spent downloading a repo's archive from GitHub
   val githubDirectoryReadDuration =
     summary {
       name("github_directory_read_duration_seconds")
-      help("GitHub directory read duration in seconds")
+      help("GitHub repo archive download duration in seconds")
       labelNames(AGENT_ID)
     }
 
