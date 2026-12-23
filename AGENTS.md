@@ -54,8 +54,9 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   `[]`, `listOf(...)` → `[...]`, and `mutableListOf(...)` → `[...]` **with an explicit `MutableList<T>` type on the
   declaration** so mutability is not inferred away (e.g. `val xs: MutableList<String> = []`). Leave a call untouched when
   the element type can't be inferred from context (e.g. a Kotest `Any?`-typed `shouldBe` argument) — the compiler is the
-  authority. **Content DSL files are exempt:** the flag applies to project sources only, not the JSR-223 script engine
-  that evaluates content at runtime, so DSL content must keep using `listOf()`/`mutableListOf()`.
+  authority. **Content DSL files and challenge source files (`testcontent/`) are exempt:** the flag applies to project
+  sources only, not the JSR-223 script engine that evaluates both at runtime, so they must keep using
+  `listOf()`/`mutableListOf()`, even though a literal in a challenge file compiles.
 
 ### Coverage
 

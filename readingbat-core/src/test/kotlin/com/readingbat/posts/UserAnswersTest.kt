@@ -68,6 +68,32 @@ class UserAnswersTest : StringSpec() {
       }
     }
 
+    // The script engine evaluates a challenge's source without the project's compiler flags, so a
+    // challenge file can compile with the tests and still fail here.
+    "Test Kotlin list challenges" {
+      initTestProperties()
+      testApplication {
+        val testContent = TestData.readTestContent()
+
+        application { testModule(testContent) }
+
+        testContent.kotlinChallenge(TestData.GROUP_NAME, "StringListKtTest1") {
+          answerFor(0) shouldHaveAnswer """["Car", "wash"]"""
+          answerFor(0) shouldNotHaveAnswer """["wash", "Car"]"""
+          answerFor(1) shouldHaveAnswer """["Hello", " world"]"""
+          answerFor(2) shouldHaveAnswer """["", ""]"""
+        }
+
+        testContent.kotlinChallenge(TestData.GROUP_NAME, "StringListKtTest2") {
+          answerFor(0) shouldHaveAnswer """["CAR", "WASH"]"""
+          answerFor(0) shouldNotHaveAnswer """["Car", "wash"]"""
+          answerFor(1) shouldHaveAnswer """["HELLO", " WORLD"]"""
+          answerFor(2) shouldHaveAnswer """["HELLO"]"""
+          answerFor(3) shouldHaveAnswer "[]"
+        }
+      }
+    }
+
     "Test correct answers" {
       initTestProperties()
       testApplication {
