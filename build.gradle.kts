@@ -6,6 +6,7 @@ import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.flywaydb.gradle.FlywayExtension
+import org.flywaydb.gradle.task.AbstractFlywayTask
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
 
@@ -331,9 +332,13 @@ fun Project.configureMigrations() {
     locations = arrayOf("filesystem:$projectDir/src/main/resources/db/migration")
     // The migrations are plain SQL files, so there is no need to build and search the module's classpath
     configurations = emptyArray()
-    // flywayClean drops everything in the database, so it runs only on this machine's. An address with parameters
-    // doesn't count as this machine's, since a socketFactory can connect anywhere, whatever the host is.
-    cleanDisabled = !Regex("""jdbc:postgresql://(localhost|127\.0\.0\.1)(:\d+)?/[^?]*""").matches(jdbcUrl)
+    // flywayClean drops everything in the database, so it runs only on the one README.md sets up. Another port of
+    // localhost can be a tunnel to production, and a socketFactory parameter can connect anywhere, whatever the host is.
+    cleanDisabled = !Regex("""jdbc:postgresql://(localhost|127\.0\.0\.1)(:5432)?/[^?]*""").matches(jdbcUrl)
+  }
+
+  tasks.withType<AbstractFlywayTask>().configureEach {
+    notCompatibleWithConfigurationCache("the cache would keep the database's password")
   }
 }
 

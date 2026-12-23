@@ -120,7 +120,8 @@ make dbvalidate
 
 The commands use the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in
 `secrets/secrets.env` or the shell. Without them it is `readingbat` on `localhost:5432`, as `postgres` with
-the password `docker`. `make dbclean` refuses any database but one on `localhost`.
+the password `docker`. `make dbclean` refuses any address but `localhost:5432`, since another port can be a
+tunnel to production.
 
 Migration SQL files are located in `readingbat-core/src/main/resources/db/migration/`.
 

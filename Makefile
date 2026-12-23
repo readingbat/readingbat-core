@@ -168,7 +168,7 @@ remote-tests: ## Run Playwright endpoint tests against readingbat.com
 dbinfo: ## Show Flyway migration status
 	./gradlew flywayInfo
 
-dbclean: ## Drop all objects in a local database via Flyway
+dbclean: ## Drop all objects in the database on localhost:5432 via Flyway
 	./gradlew flywayClean
 
 dbmigrate: ## Run Flyway migrations

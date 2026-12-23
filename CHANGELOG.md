@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
-- **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean` work again.** They call tasks of the Flyway Gradle plugin, which was removed from the build in June 2025. The plugin is back, at the version the tests' Flyway uses, and works on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, from `secrets/secrets.env` or the shell, instead of a fixed one on `localhost:5433`. `make dbclean`, which drops everything, refuses any database but one on `localhost`
+- **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean` work again.** They call tasks of the Flyway Gradle plugin, which was removed from the build in June 2025. The plugin is back, at the version the tests' Flyway uses, and works on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, from `secrets/secrets.env` or the shell, instead of a fixed one on `localhost:5433`. `make dbclean`, which drops everything, refuses any address but `localhost:5432`, since another port can be a tunnel to production
 - The README's command for a local PostgreSQL names version 17, since the image's version 18 doesn't start with that volume path, and creates the `readingbat` database, which `make dbmigrate` needs
 
 ## [3.8.0] - 2026-12-20

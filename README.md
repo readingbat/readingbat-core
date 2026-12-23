@@ -153,12 +153,13 @@ make coverage-packages  # Per-package coverage breakdown from the XML report
 ```bash
 make dbmigrate      # Run database migrations
 make dbinfo         # Show migration status
-make dbclean        # Drop all objects in a local database via Flyway
+make dbclean        # Drop all objects in the database on localhost:5432 via Flyway
 make dbvalidate     # Validate applied migrations against scripts
 ```
 
 They use the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in `secrets/secrets.env` or the
-shell, and without them the one from step 2 above. `make dbclean` refuses any database but one on `localhost`.
+shell, and without them the one from step 2 above. `make dbclean` refuses any address but `localhost:5432`, since
+another port can be a tunnel to production.
 
 ### Running & Deployment
 
