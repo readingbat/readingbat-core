@@ -94,9 +94,9 @@ repo.
 
 ## Rollout
 
-`V006__create_content_snapshots.sql` is applied to production before the deploy, as the role the server signs in with.
-`make dbmigrate` can't do it: the Flyway Gradle plugin that it calls was removed in June 2025. Without the table the server starts as slowly as before. The first
-deploy still compiles the scripts and fills the snapshot; later restarts use it.
+`make dbmigrate` runs against production before the deploy, as the role the server signs in with. Its Flyway history needs
+a baseline of `V005` first, since the migrations before `V006` were applied there by hand. Without the table the server
+starts as slowly as before. The first deploy still compiles the scripts and fills the snapshot; later restarts use it.
 
 ## Measured
 
