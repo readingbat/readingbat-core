@@ -82,8 +82,8 @@ readingbat-core/
 2. **Start PostgreSQL with Docker**
    ```bash
    mkdir -p $HOME/docker/volumes/postgres
-   docker run --rm --name pg-docker -e POSTGRES_PASSWORD=docker -d -p 5432:5432 \
-     -v $HOME/docker/volumes/postgres:/var/lib/postgresql/data postgres
+   docker run --rm --name pg-docker -e POSTGRES_PASSWORD=docker -e POSTGRES_DB=readingbat -d -p 5432:5432 \
+     -v $HOME/docker/volumes/postgres:/var/lib/postgresql/data postgres:17
    ```
 
 3. **Setup database**
@@ -153,9 +153,13 @@ make coverage-packages  # Per-package coverage breakdown from the XML report
 ```bash
 make dbmigrate      # Run database migrations
 make dbinfo         # Show migration status
-make dbclean        # Drop all database objects via Flyway
+make dbclean        # Drop all objects in the database on localhost:5432 via Flyway
 make dbvalidate     # Validate applied migrations against scripts
 ```
+
+They use the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in `secrets/secrets.env` or the
+shell, and without them the one from step 2 above. `make dbclean` refuses any address but `localhost:5432`, since
+another port can be a tunnel to production.
 
 ### Running & Deployment
 
