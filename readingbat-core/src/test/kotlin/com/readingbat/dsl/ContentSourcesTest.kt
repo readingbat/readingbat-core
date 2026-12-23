@@ -114,6 +114,31 @@ class ContentSourcesTest : StringSpec() {
       reader.headCalls shouldBe 0
     }
 
+    "inputs are the same at another commit until something that was read changes" {
+      val dir = "src/main/java/warmup1"
+      val files = mapOf("$dir/A.java" to "class A", "$dir/B.java" to "class B", "README.md" to "one")
+      val reader = FakeRepoReader().apply { push(java, "sha1", files) }
+      val sources = ContentSources(reader, pinned = true)
+      sources.fileNames(java, dir)
+      sources.read(java, "$dir/A.java")
+      shouldThrow<FileNotFoundException> { sources.read(java, "missing.java") }
+      val inputs = sources.inputs.single()
+      inputs.commit shouldBe RepoCommit(java, "sha1")
+      inputs.paths shouldContainExactly ["missing.java", "$dir/", "$dir/A.java"]
+
+      fun isSameWith(changed: Map<String, String>): Boolean {
+        reader.push(java, "sha2", changed)
+        return ContentSources(reader, pinned = true).hasSame(inputs)
+      }
+      isSameWith(files) shouldBe true
+      isSameWith(files + ("README.md" to "two")) shouldBe true
+      isSameWith(files + ("$dir/B.java" to "changed, but never read")) shouldBe true
+      isSameWith(files + ("$dir/A.java" to "changed")) shouldBe false
+      isSameWith(files + ("$dir/C.java" to "new")) shouldBe false
+      isSameWith(files - "$dir/A.java") shouldBe false
+      isSameWith(files + ("missing.java" to "found")) shouldBe false
+    }
+
     "a GitHubContent source reads through the repo reader and a local file doesn't" {
       val sources = ContentSources(reader(), pinned = true)
       sources.read(GitHubContent(OwnerType.Organization, "readingbat", "java-content")) shouldBe "val content = 1"

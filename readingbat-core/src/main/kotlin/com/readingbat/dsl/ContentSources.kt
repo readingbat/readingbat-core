@@ -19,11 +19,22 @@ package com.readingbat.dsl
 
 import com.pambrose.common.util.ContentSource
 import com.pambrose.common.util.GitHubFile
+import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.pathOf
 import com.readingbat.common.FunctionInfo
+import kotlinx.serialization.Serializable
 import java.io.FileNotFoundException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * What content got from a repo at [commit].
+ *
+ * @property paths the files read, found or not, and the directories listed, which end in a slash
+ * @property hash identifies what was in [paths]
+ */
+@Serializable
+internal data class RepoInputs(val commit: RepoCommit, val paths: List<String>, val hash: String)
 
 /**
  * Reads the files of one [ReadingBatContent], and of the contents it includes, with each GitHub repo at a single commit,
@@ -43,6 +54,7 @@ internal class ContentSources(
 ) {
   private val shas = ConcurrentHashMap(commits.associate { it.repo to it.sha })
   private val filesByRepo = ConcurrentHashMap<RepoRef, Map<String, String>>()
+  private val pathsByRepo = ConcurrentHashMap<RepoRef, MutableSet<String>>()
 
   /** Why each include that couldn't be loaded failed. An include that fails is replaced with empty content. */
   val failures: MutableList<Throwable> = CopyOnWriteArrayList()
@@ -54,6 +66,31 @@ internal class ContentSources(
   val commits: List<RepoCommit>
     get() = filesByRepo.keys.map { RepoCommit(it, shas.getValue(it)) }.sortedBy { it.toString() }
 
+  /** What has been read from each repo downloaded so far. */
+  val inputs: List<RepoInputs>
+    get() =
+      commits.map { commit ->
+        val paths = pathsByRepo[commit.repo].orEmpty().sorted()
+        RepoInputs(commit, paths, hashOf(commit.repo, paths))
+      }
+
+  /** Whether reading what [inputs] names would give the same here, at what may be another commit of its repo. */
+  fun hasSame(inputs: RepoInputs): Boolean =
+    inputs.commit.let { (repo, sha) -> shas[repo] == sha || hashOf(repo, inputs.paths) == inputs.hash }
+
+  private fun hashOf(repo: RepoRef, paths: List<String>): String {
+    val files = files(repo)
+    return md5Of(
+      paths.joinToString("\n") { path ->
+        "$path ${if (path.endsWith("/")) files.namesIn(path).sorted() else files[path]?.let { md5Of(it) }}"
+      },
+    )
+  }
+
+  private fun addPath(repo: RepoRef, path: String) {
+    pathsByRepo.computeIfAbsent(repo) { ConcurrentHashMap.newKeySet() } += path
+  }
+
   private fun files(repo: RepoRef) =
     filesByRepo.computeIfAbsent(repo) {
       reader.files(RepoCommit(repo, shas.computeIfAbsent(repo) { reader.headSha(repo) }))
@@ -61,19 +98,20 @@ internal class ContentSources(
 
   /** Returns the names of the files directly in [repo]'s directory [dir], or an empty list if there is none. */
   fun fileNames(repo: RepoRef, dir: String): List<String> {
-    val prefix = "${normalize(dir)}/"
-    return files(repo).keys
-      .filter { it.startsWith(prefix) }
-      .map { it.removePrefix(prefix) }
-      .filterNot { it.contains("/") }
+    val path = "${normalize(dir)}/"
+    addPath(repo, path)
+    return files(repo).namesIn(path)
   }
 
   /** Returns the text of [repo]'s file at [path]. */
-  fun read(repo: RepoRef, path: String): String =
-    if (pinned || filesByRepo.containsKey(repo))
-      files(repo)[normalize(path)] ?: throw FileNotFoundException("$path is not in $repo")
-    else
-      reader.file(repo, normalize(path))
+  fun read(repo: RepoRef, path: String): String {
+    val normalized = normalize(path)
+    if (!pinned && !filesByRepo.containsKey(repo))
+      return reader.file(repo, normalized)
+
+    addPath(repo, normalized)
+    return files(repo)[normalized] ?: throw FileNotFoundException("$path is not in $repo")
+  }
 
   /** Returns the text of [source], through [read] if it is a file in a GitHub repo. */
   fun read(source: ContentSource): String =
@@ -100,6 +138,10 @@ internal class ContentSources(
     private val current = ThreadLocal<ContentSources?>()
 
     fun currentOrNew(): ContentSources = current.get() ?: ContentSources()
+
+    /** Returns the names of the files directly in the directory [path], which ends in a slash. */
+    private fun Map<String, String>.namesIn(path: String) =
+      keys.filter { it.startsWith(path) }.map { it.removePrefix(path) }.filterNot { it.contains("/") }
 
     // Archive paths have no "." or empty segments, which srcPath and packageName can bring in
     private fun normalize(path: String) = path.split("/").filterNot { it.isEmpty() || it == "." }.joinToString("/")

@@ -41,17 +41,20 @@ import kotlin.time.Instant
  * Increase [FORMAT_VERSION] with any change to these classes that a stored snapshot can't be read through.
  *
  * @property coreVersion the readingbat-core version that evaluated it
- * @property dslHash identifies the server's own DSL file, which isn't in any of [commits]
- * @property commits the commit each repo was read at
+ * @property dslHash identifies the server's own DSL file, which isn't in any of [inputs]
+ * @property inputs what it was made from in each repo
  */
 @Serializable
 internal data class ContentSnapshot(
   val coreVersion: String,
   val dslHash: String,
-  val commits: List<RepoCommit>,
+  val inputs: List<RepoInputs>,
   val groups: List<GroupSnapshot>,
   val built: Instant = nowInstant(),
 ) {
+  /** The commit each repo was read at. */
+  val commits get() = inputs.map { it.commit }
+
   val challenges get() = groups.flatMap { it.challenges }
 
   val evaluatedCount get() = challenges.count { it.evaluated != null }
@@ -61,6 +64,10 @@ internal data class ContentSnapshot(
     val known = previous?.challenges.orEmpty().associate { it.key to it.evaluated }
     return mapChallenges { it.copy(evaluated = it.key?.let(known::get)) }
   }
+
+  /** Returns a copy that says it was read at [heads], for commits that have the same [inputs]. */
+  fun movedTo(heads: List<RepoCommit>): ContentSnapshot =
+    copy(inputs = inputs.map { input -> input.copy(commit = heads.single { it.repo == input.commit.repo }) })
 
   /** Returns a copy with what [change] returns in place of each challenge. */
   inline fun mapChallenges(change: GroupSnapshot.(ChallengeSnapshot) -> ChallengeSnapshot): ContentSnapshot =
@@ -194,7 +201,7 @@ internal val Challenge.declaredReturnType: ReturnType
 internal fun ReadingBatContent.toSnapshot(coreVersion: String, dslHash: String): ContentSnapshot? {
   sources.failures.firstOrNull()?.let { throw IllegalStateException("Unable to load all of the content", it) }
   val groups = languages.flatMap { it.challengeGroups }.map { it.toSnapshot(coreVersion) ?: return null }
-  return ContentSnapshot(coreVersion, dslHash, sources.commits, groups)
+  return ContentSnapshot(coreVersion, dslHash, sources.inputs, groups)
 }
 
 private fun ChallengeGroup<*>.toSnapshot(coreVersion: String): GroupSnapshot? {

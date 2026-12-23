@@ -90,10 +90,11 @@ internal class DbmsSnapshotStore(private val site: String) : ContentSnapshotStor
 
   private fun <T> attempt(action: String, block: () -> T): T? =
     runCatching(block)
-      .onFailure { e -> logger.warn(e) { "Unable to $action the stored content. Has `make dbmigrate` been run?" } }
+      .onFailure { e -> logger.warn(e) { "Unable to $action the stored content. Has $MIGRATION been applied?" } }
       .getOrNull()
 
   private companion object {
     private val logger = KotlinLogging.logger {}
+    private const val MIGRATION = "V006__create_content_snapshots.sql"
   }
 }

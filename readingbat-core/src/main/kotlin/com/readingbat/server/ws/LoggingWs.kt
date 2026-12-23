@@ -111,15 +111,10 @@ internal object LoggingWs {
                   }
 
                   RESET_CACHE -> {
-                    val content = contentSrc()
-                    val cnt = content.functionInfoMap.size
-                    content.clearSourcesMap()
-                      .let {
-                        "Challenge cache reset -- $cnt challenges removed"
-                          .also {
-                            logger.info { it }
-                            logItem(it)
-                          }
+                    resetCache(contentSrc())
+                      .also {
+                        logger.info { it }
+                        logItem(it)
                       }
                   }
 
@@ -174,6 +169,17 @@ internal object LoggingWs {
         }
       }
     }
+  }
+
+  /** Clears the answers of [content], unless they are stored, and returns what to tell the admin. */
+  private fun resetCache(content: ReadingBatContent): String {
+    // The same answers would be computed again, while people wait for them
+    if (content.origin != null)
+      return "Challenge cache not reset -- \"Reset ReadingBat Content\" computes stored answers again"
+
+    val cnt = content.functionInfoMap.size
+    content.clearSourcesMap()
+    return "Challenge cache reset -- $cnt challenges removed"
   }
 
   fun Routing.loggingWsEndpoint(metrics: Metrics) {

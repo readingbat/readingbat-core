@@ -243,8 +243,9 @@ starts from a `ContentSnapshot`, the evaluated content as JSON in `content_snaps
   so a build can look complete with a whole repo missing. `ContentSources.failures` says whether it is, and `toSnapshot`
   throws an exception if so.
 - **Read a repo's files through `ContentSources`**, never straight from its branch. It keeps each repo at one commit, and
-  it is how a build finds out which commits the content came from. Scripts get it from a thread-local that
-  `evalContentDsl` sets, so the DSL has to be evaluated on the calling thread, without the script pools' timeout.
+  records what the content uses there. A push that changes none of that is skipped, so a file read any other way could
+  change unnoticed. Scripts get it from a thread-local that `evalContentDsl` sets, so the DSL has to be evaluated on the
+  calling thread, without the script pools' timeout.
 
 ### Dual Configuration System
 

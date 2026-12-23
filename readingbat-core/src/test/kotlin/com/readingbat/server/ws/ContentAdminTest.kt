@@ -33,6 +33,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.html.stream.createHTML
 import kotlinx.html.table
 import java.util.concurrent.CopyOnWriteArrayList
@@ -44,8 +45,7 @@ class ContentAdminTest : StringSpec() {
     beforeEach { initTestProperties() }
 
     "a content reset runs once, and other commands don't wait for it" {
-      val sources = GitHubTestContent.sources()
-      val content = GitHubTestContent.create(sources).toSnapshot("1.0", "hash").shouldNotBeNull().toContent(sources)
+      var content = GitHubTestContent.create()
       val resets = CopyOnWriteArrayList<String>()
       val finish = CompletableDeferred<Unit>()
       LoggingWs.initThreads({ content }) { logId ->
@@ -63,6 +63,18 @@ class ContentAdminTest : StringSpec() {
         publishAdminCommand(RESET_CACHE, "log1")
         eventually(10.seconds) { content.functionInfoMap.size shouldBe 0 }
         resets shouldContainExactly ["log1"]
+
+        // Clearing the answers of stored content would only slow down its challenges
+        content = content.toSnapshot("1.0", "hash").shouldNotBeNull().toContent(GitHubTestContent.sources())
+        content.java["Java Tests"]["StringListTest1"].functionInfo()
+        val messages = CopyOnWriteArrayList<String>()
+        val collector = launch { LoggingWs.logWsReadFlow.collect { if (it.logId == "log2") messages += it.text } }
+        eventually(10.seconds) { LoggingWs.logWsReadFlow.subscriptionCount.value shouldBeGreaterThan 1 }
+        publishAdminCommand(RESET_CACHE, "log2")
+        // Other tests in this JVM may have started command processors of their own, which answer too
+        eventually(10.seconds) { messages.any { "Reset ReadingBat Content" in it } shouldBe true }
+        collector.cancel()
+        content.functionInfoMap.size shouldBe 1
       } finally {
         finish.complete(Unit)
       }

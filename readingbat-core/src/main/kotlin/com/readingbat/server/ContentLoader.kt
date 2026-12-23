@@ -50,8 +50,7 @@ import kotlin.time.TimeSource
  * Loads the server's content, and keeps it up to date.
  *
  * With a [store], the server starts with the content and answers stored there, and builds them again only when the DSL
- * file, a commit of a GitHub repo the content comes from, or readingbat-core has changed. Until the new content is
- * complete, the server keeps the content it has. It also keeps it if any part of the new content fails to load,
+ * file, something the content uses in a GitHub repo, or readingbat-core has changed. Until the new content is complete, the server keeps the content it has. It also keeps it if any part of the new content fails to load,
  * since what is left would otherwise look like content that someone had deleted.
  *
  * Without a [store], or if some of the content is in local files, which have no commit to compare, the content is
@@ -106,7 +105,7 @@ internal class ContentLoader(
         logger.info { "Restored ${stored.describe()} from the DBMS" }
         checkForChanges()
       } else {
-        build()
+        build(newSources())
       }
     }
 
@@ -119,7 +118,7 @@ internal class ContentLoader(
       log("Waiting for the content to finish loading", logId)
     mutex.withLock {
       unevaluable.clear()
-      build(previous = null, logId = logId)
+      build(newSources(), previous = null, logId = logId)
     }
   }
 
@@ -141,6 +140,7 @@ internal class ContentLoader(
         return
       }
 
+    val sources = newSources(heads)
     if (current != null && served != null && current.isCurrent(dslHash, heads)) {
       val complete = evaluate(current, served)
       if (complete != current) {
@@ -149,26 +149,39 @@ internal class ContentLoader(
       }
     } else if (lastFailure?.isWorthRetrying(dslHash, heads) == false) {
       logger.info { "The content that failed to load hasn't changed" }
+    } else if (current != null && current.isSameIn(sources, dslHash)) {
+      logger.info { "Nothing the content uses has changed at ${heads.joinToString()}" }
+      lastFailure = null
+      val moved = current.movedTo(heads)
+      serve(moved, moved.toContent(sources))
+      store?.save(moved)
     } else {
-      build(heads)
+      build(sources)
     }
   }
 
   private fun ContentSnapshot.isCurrent(dslHash: String, heads: List<RepoCommit>) =
     coreVersion == this@ContentLoader.coreVersion && this.dslHash == dslHash && heads.containsAll(commits)
 
+  /** Whether a build from [sources] would give the same, as after a push that only changed a README. */
+  private fun ContentSnapshot.isSameIn(sources: ContentSources, dslHash: String) =
+    coreVersion == this@ContentLoader.coreVersion && this.dslHash == dslHash &&
+      // This downloads the repos that have a new commit. If one can't be, the build fails on it too, and handles that.
+      runCatching { inputs.all { sources.hasSame(it) } }.getOrDefault(false)
+
+  /** Returns sources that read the repos in [heads] at those commits, and any other repo at its newest. */
+  private fun newSources(heads: List<RepoCommit> = []) = ContentSources(reader, heads, pinned = store != null)
+
   /**
-   * Builds the content from the commits in [heads], and from the newest commit of any other repo it uses. A challenge
-   * that hasn't changed since [previous] keeps the answers it has there.
+   * Builds the content from [sources]. A challenge that hasn't changed since [previous] keeps the answers it has there.
    */
   private suspend fun build(
-    heads: List<RepoCommit> = [],
+    sources: ContentSources,
     previous: ContentSnapshot? = snapshot,
     logId: String = "",
   ) {
     log("Loading content using $variableName in $dslFileName", logId)
     val start = timeSource.markNow()
-    val sources = ContentSources(reader, heads, pinned = store != null)
     val loaded =
       runCatching { evalContentDsl(FileSource(dslFileName), variableName, sources).apply { clearContentMap() } }
 

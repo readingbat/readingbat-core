@@ -54,7 +54,7 @@ on an admin reset, and over a webhook. The accepted trade-off is that a push to 
 ```
 start ─ read snapshot ─┬─ found ──► restore ► READY ► check GitHub
                        └─ none ───► run DSL ► READY ► run all challenges in background ► save
-every 10 min / admin reset ─ commits, Content.kt, core version all unchanged? ─ yes ► done
+every 10 min / admin reset ─ files used, Content.kt, core version all unchanged? ─ yes ► done
                                        └─ no ► run DSL at the new commits ► run only changed challenges ► save + swap
 ```
 
@@ -78,6 +78,11 @@ production now loads its challenges in the background.
 
 After a core upgrade the old snapshot serves at once while every answer is recomputed.
 
+A new commit only leads to a build if it changes something the content uses. The snapshot lists the files that the build
+read in each repo, and the directories it listed, with a hash of them. If the hash is the same at the new commit, the
+snapshot just moves to that commit, for the price of one download. In the six months before this, none of the content
+repos' 37 commits changed challenge code, and each would have meant about a minute of compiling.
+
 A failed build is retried at the next check if an I/O error caused it, and otherwise hourly, or as soon as a commit
 changes, so a `Content.kt` that doesn't compile isn't compiled every 10 minutes.
 
@@ -88,7 +93,8 @@ repo.
 
 ## Rollout
 
-`make dbmigrate` runs against production before the deploy. Without it the server starts as slowly as before. The first
+`V006__create_content_snapshots.sql` is applied to production before the deploy, as the role the server signs in with.
+`make dbmigrate` can't do it: the Flyway Gradle plugin that it calls was removed in June 2025. Without the table the server starts as slowly as before. The first
 deploy still compiles the scripts and fills the snapshot; later restarts use it.
 
 ## Measured

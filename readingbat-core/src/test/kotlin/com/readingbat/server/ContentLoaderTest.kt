@@ -31,6 +31,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
@@ -182,6 +183,49 @@ class ContentLoaderTest : StringSpec() {
         loader.start()
         served.last().python.challengeGroups.single().groupName.value shouldBe "Renamed"
         served.last().computed().shouldBeEmpty()
+      }
+    }
+
+    "a push that changes no file the content uses doesn't build it again" {
+      val stored = storedContent()
+      with(Server(store = FakeStore(stored))) {
+        loader.start()
+        reader.push(included, "java2", javaFiles() + ("README.md" to "changed"))
+        loader.check()
+        reader.filesCalls shouldBe 1
+        served.last().origin?.built shouldBe stored.built
+        served.last().origin?.commits.orEmpty().map { it.sha } shouldContainExactly ["java2", "site1"]
+        served.last().names() shouldContainExactly ALL
+        served.last().computed().shouldBeEmpty()
+        store.saved.single() shouldBe store.stored
+
+        loader.check()
+        reader.filesCalls shouldBe 1
+        store.saved shouldHaveSize 1
+      }
+    }
+
+    "a push that adds a file an include pattern covers builds the content again" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        val source = GitHubTestContent.files.getValue("$PYTHON_DIR/boolean_array_test.py")
+        reader.push(site, "site2", GitHubTestContent.files + ("$PYTHON_DIR/boolean_array_test_b.py" to source))
+        loader.check()
+        served.last().names() shouldContainExactlyInAnyOrder ALL + "boolean_array_test_b"
+        served.last().computed() shouldContainExactly ["boolean_array_test_b"]
+      }
+    }
+
+    "a push that undoes a broken one goes back to the stored content without building it" {
+      val stored = storedContent()
+      with(Server(store = FakeStore(stored))) {
+        loader.start()
+        reader.push(included, "java2", javaFiles("this is not Kotlin"))
+        loader.check()
+        reader.push(included, "java3", javaFiles())
+        loader.check()
+        served.last().origin?.built shouldBe stored.built
+        store.stored?.commits.orEmpty().map { it.sha } shouldContainExactly ["java3", "site1"]
       }
     }
 

@@ -94,7 +94,7 @@ database: every group and challenge, with its source and its answers. A restart 
 without running a script or waiting for GitHub, and then checks whether it is out of date. It is when any
 of these has changed:
 
-- the newest commit of a GitHub repo that the content comes from
+- a file or directory that the content uses in a GitHub repo, at the repo's newest commit
 - the DSL file that `content.fileName` names
 - the readingbat-core version
 
@@ -111,10 +111,10 @@ an hour, or at the next check if GitHub couldn't be reached.
     A `Content.kt` and its challenges are code, and the server runs them. With the check on, a push to any
     included repo runs within minutes instead of at the next restart.
 
-Create the table with `make dbmigrate` before starting a version that needs it. Without the table, the
-server logs a warning and builds its content at every start. Set `GITHUB_OAUTH` to a GitHub token for the
-checks: without one, GitHub allows 60 calls an hour from an address, and each check makes two for each
-repo.
+Apply `V006__create_content_snapshots.sql` to the database before starting a version that needs it, as the
+role the server signs in with, so that it owns the table. Without the table, the server logs a warning and
+builds its content at every start. Set `GITHUB_OAUTH` to a GitHub token for the checks: without one, GitHub
+allows 60 calls an hour from an address, and each check makes one for each repo.
 
 Content with a group in local files isn't stored, because no commit says when it changed.
 
