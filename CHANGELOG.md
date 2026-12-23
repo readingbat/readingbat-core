@@ -12,6 +12,7 @@ A content release. The server keeps its evaluated content in the DBMS, so a rest
 
 - **Evaluated content is stored in the DBMS, so a restart serves it at once.** With `contentCachingEnabled` on, the server used to download and evaluate its content at every start, showing the loading page meanwhile, and then evaluate each challenge the first time someone opened it. It now keeps the groups, challenges, source, and answers in the new `content_snapshots` table and starts from them, without a script engine or GitHub. **Run `make dbmigrate` before deploying**, as the role the server signs in with, so that it owns the table: without the table the server still starts, but builds its content each time. The first start on this version builds the content once more, to fill the table
 - **Changed content is picked up without a restart.** At startup and every 10 minutes the server compares the files its content uses, at their repos' newest commits, its own DSL file, and the readingbat-core version with those the content was built from. If one differs, it builds the new content in the background, evaluating only the challenges that changed, and serves the old content until the new is complete. Content that fails to load is never served or stored in place of content that did; the new `content_build_failed_count` metric counts the failures. `readingbat.content.checkIntervalMins`, or `CONTENT_CHECK_INTERVAL_MINS`, sets the interval, and 0 checks only at startup. **A push to an included repo now runs on the server within minutes**
+- **"Check for New Content" on the system admin page** runs that check at once, so a push doesn't have to wait for the next one. The page's log says what it found, including why a check failed
 - The system configuration and admin pages show when the content was built, from which commits, and how many of its challenges have been evaluated
 - **`make db-start` stands up a local database.** It starts PostgreSQL 18 in a Docker container on `localhost:5432`, creates the `readingbat` database if it is missing, and applies any new migrations, whatever database `DBMS_URL` names. `make db-stop` stops the container and keeps its data, and `make db-reset` drops the database and creates it again. They replace the README's `docker run` command, which created no `readingbat` database
 
@@ -20,16 +21,17 @@ A content release. The server keeps its evaluated content in the DBMS, so a rest
 - **A production server evaluates every challenge in the background after it loads content**, whether or not the content is stored, so no visitor waits for a challenge's first evaluation
 - **GitHub repos are read as one archive per repo**, instead of about seven API calls for each challenge group. Without `GITHUB_OAUTH` or `~/.github` credentials they are now read anonymously, where listing a repo's files used to fail
 - **A challenge's script is stopped after two minutes.** One that never ended would have held up every later content update
-- "Reset ReadingBat Content" on the system admin page builds the content once, not twice, and other admin commands no longer wait for it. "Delete all content in content cache" deletes the stored content. "Reset Challenges Cache" leaves stored answers alone, since computing them again would give the same ones. `sysAdminRoutes` lost its `resetContentFunc` parameter
+- "Reset ReadingBat Content" on the system admin page builds the content once, not twice, and other admin commands no longer wait for it. `sysAdminRoutes` lost its `resetContentFunc` parameter
 - **The Tailwind CSS check runs on Linux**, with the Linux build of the same Tailwind version, checked against its published SHA-256 hash. GitHub often had no macOS arm64 runner free, so the job failed after waiting 15 minutes, and `make release` needs it to pass
 
 ### Removed
 
+- Four admin buttons that stored content leaves without a use, and their endpoints. On the system admin page: "Reset Challenges Cache", since computing stored answers again gives the same ones; "Load All Challenges", since the server evaluates every challenge itself; and "Delete all content in content cache". On `/admin`: "Delete All Data", which only emptied the same cache, whatever it said. "Reset ReadingBat Content" replaces what is stored, and the site stays up meanwhile
 - `ContentCaches`, the in-memory caches of DSL code, source code, and directory listings, whose entries never expired, so they would have hidden changed content. The directory cache's key also left out the repo, so two repos with the same path would have shared an entry
 
 ### Fixed
 
-- "Reset Challenges Cache" and the `sources_cache_size` metric cover the challenges of included repos, whose answers were cached where neither looked
+- The `sources_cache_size` metric covers the challenges of included repos, whose answers were cached where it didn't look
 - **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean` work again.** They call tasks of the Flyway Gradle plugin, which was removed from the build in June 2025. The plugin is back, at the version the tests' Flyway uses, and works on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, from `secrets/secrets.env` or the shell, instead of a fixed one on `localhost:5433`. `make dbclean`, which drops everything, refuses any address but `localhost:5432`, since another port can be a tunnel to production, and refuses to run while a `FLYWAY_*` variable or `flyway.*` property is set, since those can name another database
 
 ## [3.8.0] - 2026-12-20

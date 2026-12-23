@@ -26,10 +26,13 @@ import com.readingbat.dsl.GitHubTestContent.KOTLIN_DIR
 import com.readingbat.dsl.GitHubTestContent.PYTHON_DIR
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.kotest.TestSupport.initTestProperties
+import com.readingbat.server.ws.LoggingWs.logWsReadFlow
+import com.readingbat.server.ws.PubSubCommandsWs.publishLog
 import io.kotest.assertions.nondeterministic.eventually
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
@@ -37,7 +40,16 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldStartWith
+import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -119,6 +131,22 @@ class ContentLoaderTest : StringSpec() {
 
   private fun ContentSnapshot.withStoredAnswers() =
     mapChallenges { c -> c.copy(evaluated = c.evaluated?.copy(answers = c.evaluated.answers.map { STORED })) }
+
+  /** Runs [block] with a log id, and returns what an admin's page with that id was told, without the times. */
+  private suspend fun adminLog(block: suspend (String) -> Unit): List<String> =
+    coroutineScope {
+      val messages =
+        async(start = UNDISPATCHED) {
+          logWsReadFlow
+            .filter { it.logId == LOG_ID }
+            .map { it.text.substringAfter("] - ") }
+            .takeWhile { it != END }
+            .toList()
+        }
+      block(LOG_ID)
+      publishLog(END, LOG_ID)
+      messages.await()
+    }
 
   init {
     beforeEach {
@@ -388,7 +416,37 @@ class ContentLoaderTest : StringSpec() {
         served.single().names() shouldContainExactly ALL
         served.single().functionInfoMap.size shouldBe ALL.size
         store.saved.shouldBeEmpty()
-        loader.deleteStored() shouldBe false
+      }
+    }
+
+    "a check tells the admin what it found" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        adminLog { loader.check(it) } shouldContainExactly ["The content hasn't changed"]
+
+        val source = GitHubTestContent.files.getValue("$PYTHON_DIR/boolean_array_test.py")
+        reader.push(site, "site2", GitHubTestContent.files + ("$PYTHON_DIR/boolean_array_test_b.py" to source))
+        with(adminLog { loader.check(it) }) {
+          first() shouldStartWith "Loading content"
+          this shouldContain "Evaluated 1/1 challenges"
+          last() shouldStartWith "Loaded content"
+        }
+
+        reader.failure = IOException("GitHub is down")
+        adminLog { loader.check(it) }.single() shouldContain "GitHub is down"
+        reader.failure = null
+
+        reader.push(included, "java2", javaFiles("this is not Kotlin"))
+        adminLog { loader.check(it) }.last() shouldStartWith "Content load failed"
+        adminLog { loader.check(it) } shouldContainExactly ["The content that failed to load hasn't changed"]
+      }
+    }
+
+    "a check of content that isn't stored tells the admin how to load it again" {
+      with(Server(isCaching = false)) {
+        loader.start()
+        adminLog { loader.check(it) }.single() shouldContain "Reset ReadingBat Content"
+        served shouldHaveSize 1
       }
     }
 
@@ -435,6 +493,8 @@ class ContentLoaderTest : StringSpec() {
 
   private companion object {
     const val STORED = "stored"
+    const val LOG_ID = "log1"
+    const val END = "end"
     val ALL = ["float_test", "boolean_array_test", "StringListTest1", "StringArrayKtTest1"]
 
     val SITE_DSL =

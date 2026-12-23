@@ -144,15 +144,9 @@ object Endpoints {
   const val LIKE_DISLIKE_ENDPOINT = "/like-dislike"
   const val CLEAR_GROUP_ANSWERS_ENDPOINT = "/clear-group-answers"
   const val CLEAR_CHALLENGE_ANSWERS_ENDPOINT = "/clear-challenge-answers"
+  const val CHECK_CONTENT_ENDPOINT = "/check-content"
   const val RESET_CONTENT_DSL_ENDPOINT = "/reset-content"
-  const val RESET_CACHE_ENDPOINT = "/reset-cache"
   const val GARBAGE_COLLECTOR_ENDPOINT = "/garbage-collector"
-  const val LOAD_JAVA_ENDPOINT = "/load-java"
-  const val LOAD_PYTHON_ENDPOINT = "/load-python"
-  const val LOAD_KOTLIN_ENDPOINT = "/load-kotlin"
-  const val LOAD_ALL_ENDPOINT = "/load-all"
-
-  const val DELETE_CONTENT_IN_CONTENT_CACHE_ENDPOINT = "/clear-caches"
 
   const val PING_ENDPOINT = "/ping"
   const val THREAD_DUMP = "/threaddump"
@@ -218,7 +212,6 @@ internal object FormFields {
   const val CLASS_SUMMARY = "class_summary"
   const val DISABLED_MODE = "classes_disabled"
   const val PREFS_ACTION_PARAM = "pref_action"
-  const val ADMIN_ACTION_PARAM = "admin_action"
   const val USER_ID_PARAM = "user_id"
   const val DAYS_PARAM = "days"
   const val DAYS_DEFAULT = "7"
@@ -240,7 +233,6 @@ internal object FormFields {
   const val REMOVE_FROM_CLASS = "Remove From Class"
   const val WITHDRAW_FROM_CLASS = "Withdraw From Class"
   const val DELETE_ACCOUNT = "Delete Account"
-  const val DELETE_ALL_DATA = "Delete All Data"
 }
 
 /** Named identifiers for Ktor authentication configurations (session, cookie, and OAuth providers). */

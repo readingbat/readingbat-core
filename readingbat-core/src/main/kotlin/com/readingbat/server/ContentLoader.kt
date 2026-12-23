@@ -112,25 +112,32 @@ internal class ContentLoader(
       }
     }
 
-  /** Builds the content if it has changed. */
-  suspend fun check() = mutex.withLock { checkForChanges() }
+  /** Builds the content if it has changed, and reports what it found to the admin at [logId]. */
+  suspend fun check(logId: String = "") {
+    logIfBusy(logId)
+    mutex.withLock { checkForChanges(logId) }
+  }
 
   /** Builds the content and all of its answers, changed or not, and reports the progress to the admin at [logId]. */
   suspend fun rebuild(logId: String) {
-    if (mutex.isLocked)
-      log("Waiting for the content to finish loading", logId)
+    logIfBusy(logId)
     mutex.withLock {
       unevaluable.clear()
       build(newSources(), previous = null, logId = logId)
     }
   }
 
-  /** Deletes the stored content, so that the next start builds it. The content being served stays. */
-  fun deleteStored(): Boolean = store?.delete() ?: false
+  private fun logIfBusy(logId: String) {
+    if (mutex.isLocked)
+      log("Waiting for the content to finish loading", logId)
+  }
 
-  private suspend fun checkForChanges() {
+  private suspend fun checkForChanges(logId: String = "") {
     // Local files have no commit to compare, so content that has any is only loaded again on request
-    if (content != null && snapshot == null && lastFailure == null) return
+    if (content != null && snapshot == null && lastFailure == null) {
+      logToShim("This content can't be checked for changes. \"Reset ReadingBat Content\" loads it again", logId)
+      return
+    }
 
     val failed = lastFailure?.takeUnless { it.isDue() }
     val (heads, sources, unchanged) =
@@ -146,22 +153,24 @@ internal class ContentLoader(
         Triple(heads, sources, known.firstOrNull { it.repos.all(sources::hasSame) })
       }.getOrElse { e ->
         logger.warn(e) { "Unable to check for changed content" }
+        logToShim("Unable to check for changed content: ${e.message}", logId)
         return
       }
 
     if (unchanged == null) {
-      build(sources)
+      build(sources, logId = logId)
     } else if (failed != null && unchanged === failed.inputs) {
-      logger.info { "The content that failed to load hasn't changed" }
+      log("The content that failed to load hasn't changed", logId)
       failed.inputs = unchanged.movedTo(heads)
     } else {
       lastFailure = null
-      keep(unchanged.movedTo(heads))
+      logToShim("The content hasn't changed", logId)
+      keep(unchanged.movedTo(heads), logId)
     }
   }
 
   /** Goes on serving the content, which is the same when made from [inputs], and adds any answers it lacks. */
-  private suspend fun keep(inputs: BuildInputs) {
+  private suspend fun keep(inputs: BuildInputs, logId: String) {
     val current = checkNotNull(snapshot)
     val served = checkNotNull(content)
     val moved = current.copy(inputs = inputs)
@@ -169,7 +178,7 @@ internal class ContentLoader(
       logger.info { "Nothing the content uses has changed at ${inputs.commits.joinToString()}" }
     served.origin = moved.origin
 
-    val complete = evaluate(moved, served)
+    val complete = evaluate(moved, served, logId)
     snapshot = complete
     if (complete != current) store?.save(complete)
   }

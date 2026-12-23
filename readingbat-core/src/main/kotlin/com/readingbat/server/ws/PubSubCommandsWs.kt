@@ -17,14 +17,6 @@
 
 package com.readingbat.server.ws
 
-import com.readingbat.common.Endpoints.LOAD_ALL_ENDPOINT
-import com.readingbat.common.Endpoints.LOAD_JAVA_ENDPOINT
-import com.readingbat.common.Endpoints.LOAD_KOTLIN_ENDPOINT
-import com.readingbat.common.Endpoints.LOAD_PYTHON_ENDPOINT
-import com.readingbat.dsl.LanguageType
-import com.readingbat.dsl.LanguageType.Java
-import com.readingbat.dsl.LanguageType.Kotlin
-import com.readingbat.dsl.LanguageType.Python
 import com.readingbat.server.ReadingBatServer.serverSessionId
 import com.readingbat.server.ws.ChallengeWs.multiServerWsReadFlow
 import com.readingbat.server.ws.LoggingWs.adminCommandFlow
@@ -55,24 +47,10 @@ internal object PubSubCommandsWs {
   enum class PubSubTopic { ADMIN_COMMAND, USER_ANSWERS, LIKE_DISLIKE, LOG_MESSAGE }
 
   /** Administrative operations that can be triggered from the system admin UI. */
-  enum class AdminCommand { RESET_CONTENT_DSL, RESET_CACHE, LOAD_CHALLENGE, RUN_GC }
+  enum class AdminCommand { CHECK_CONTENT, RESET_CONTENT_DSL, RUN_GC }
 
   @Serializable
-  enum class LoadChallengeType(
-    @Transient val endPoint: String,
-    val languageTypes: List<LanguageType>,
-  ) {
-    LOAD_JAVA(LOAD_JAVA_ENDPOINT, [Java]),
-    LOAD_PYTHON(LOAD_PYTHON_ENDPOINT, [Python]),
-    LOAD_KOTLIN(LOAD_KOTLIN_ENDPOINT, [Kotlin]),
-    LOAD_ALL(LOAD_ALL_ENDPOINT, [Java, Python, Kotlin]),
-    ;
-
-    fun toJson() = Json.encodeToString(serializer(), this)
-  }
-
-  @Serializable
-  data class AdminCommandData(val command: AdminCommand, val jsonArgs: String, val logId: String)
+  data class AdminCommandData(val command: AdminCommand, val logId: String)
 
   @Serializable
   data class ChallengeAnswerData(val pubSubTopic: PubSubTopic, val target: String, val jsonArgs: String)
@@ -83,9 +61,9 @@ internal object PubSubCommandsWs {
   private val timeFormat = DateTimeFormatter.ofPattern("H:m:ss.SSS")
 
   /** Publishes an admin command to all server instances via the pub/sub shim. */
-  fun publishAdminCommand(command: AdminCommand, logId: String, jsonArgs: String = "") {
-    publishLog("Dispatching ${command.name} $jsonArgs", logId)
-    val adminCommandData = AdminCommandData(command, jsonArgs, logId)
+  fun publishAdminCommand(command: AdminCommand, logId: String) {
+    publishLog("Dispatching ${command.name}", logId)
+    val adminCommandData = AdminCommandData(command, logId)
     publishShim(ADMIN_COMMAND.name, adminCommandData.toJson())
   }
 

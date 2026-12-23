@@ -19,11 +19,9 @@ package com.readingbat.pages
 
 import com.pambrose.common.util.randomId
 import com.readingbat.common.Endpoints.ADMIN_PREFS_ENDPOINT
-import com.readingbat.common.Endpoints.DELETE_CONTENT_IN_CONTENT_CACHE_ENDPOINT
+import com.readingbat.common.Endpoints.CHECK_CONTENT_ENDPOINT
 import com.readingbat.common.Endpoints.GARBAGE_COLLECTOR_ENDPOINT
-import com.readingbat.common.Endpoints.LOAD_ALL_ENDPOINT
 import com.readingbat.common.Endpoints.LOGGING_ENDPOINT
-import com.readingbat.common.Endpoints.RESET_CACHE_ENDPOINT
 import com.readingbat.common.Endpoints.RESET_CONTENT_DSL_ENDPOINT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.FormFields.RETURN_PARAM
@@ -65,9 +63,9 @@ import kotlinx.html.textArea
 /**
  * Generates the system admin page at `/systemadmin`.
  *
- * Provides buttons for administrative operations such as resetting content, clearing caches,
- * running the garbage collector, and loading all challenges. Includes a real-time WebSocket
- * log viewer for operation output. Requires admin privileges.
+ * Provides buttons for checking the content for changes, building all of it again, and running
+ * the garbage collector. Includes a real-time WebSocket log viewer for operation output. Requires
+ * admin privileges.
  */
 internal object SystemAdminPage {
   private const val MSGS = "msgs"
@@ -112,25 +110,17 @@ internal object SystemAdminPage {
           if (!isProduction() || user.isAdminUser()) {
             p {
               this@body.adminButton(
+                text = "Check for New Content",
+                endpoint = CHECK_CONTENT_ENDPOINT,
+                confirm = "Check for new content now? (Only what has changed is built again)",
+              )
+            }
+
+            p {
+              this@body.adminButton(
                 text = "Reset ReadingBat Content",
                 endpoint = RESET_CONTENT_DSL_ENDPOINT,
-                confirm = "Are you sure you want to reset the content? (This can take a while)",
-              )
-            }
-
-            p {
-              this@body.adminButton(
-                text = "Reset Challenges Cache",
-                endpoint = RESET_CACHE_ENDPOINT,
-                confirm = "Are you sure you want to reset the challenges cache?",
-              )
-            }
-
-            p {
-              this@body.adminButton(
-                text = "Delete all content in content cache",
-                endpoint = DELETE_CONTENT_IN_CONTENT_CACHE_ENDPOINT,
-                confirm = "Are you sure you want to delete all content cached in Content Cache?",
+                confirm = "Are you sure you want to build all of the content again? (This can take a while)",
               )
             }
 
@@ -139,32 +129,6 @@ internal object SystemAdminPage {
                 text = "Run Garbage Collector",
                 endpoint = GARBAGE_COLLECTOR_ENDPOINT,
                 confirm = "Are you sure you want to run the garbage collector?",
-              )
-            }
-
-//            p {
-//              this@body.adminButton("Load Java Challenges",
-//                                    LOAD_JAVA_ENDPOINT,
-//                                    "Are you sure you want to load all the Java challenges? (This can take a while)")
-//            }
-//
-//            p {
-//              this@body.adminButton("Load Python Challenges",
-//                                    LOAD_PYTHON_ENDPOINT,
-//                                    "Are you sure you want to load all the Python challenges? (This can take a while)")
-//            }
-//
-//            p {
-//              this@body.adminButton("Load Kotlin Challenges",
-//                                    LOAD_KOTLIN_ENDPOINT,
-//                                    "Are you sure you want to load all the Kotlin challenges? (This can take a while)")
-//            }
-
-            p {
-              this@body.adminButton(
-                text = "Load All Challenges",
-                endpoint = LOAD_ALL_ENDPOINT,
-                confirm = "Are you sure you want to load all the challenges? (This can take a while)",
               )
             }
 

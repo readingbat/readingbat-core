@@ -107,6 +107,12 @@ If any of the new content fails to load, the server logs the error, counts it in
 `content_build_failed_count` metric, and keeps serving what it has. It tries the same commits again after
 an hour, or at the next check if GitHub couldn't be reached.
 
+The system admin page has a button for each of these:
+
+- **Check for New Content** runs the check at once, so a push doesn't have to wait for the next one.
+- **Reset ReadingBat Content** builds everything again and evaluates every challenge, changed or not. Use it
+  if stored answers look wrong, or for content that isn't stored, which the check can't compare.
+
 !!! warning "A push to a content repo runs on the server"
     A `Content.kt` and its challenges are code, and the server runs them. With the check on, a push to any
     included repo runs within minutes instead of at the next restart.

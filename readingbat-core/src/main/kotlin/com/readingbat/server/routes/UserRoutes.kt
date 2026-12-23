@@ -68,7 +68,6 @@ import com.readingbat.pages.TOSPage.tosPage
 import com.readingbat.pages.TeacherPrefsPage.teacherPrefsPage
 import com.readingbat.pages.UserInfoPage.userInfoPage
 import com.readingbat.pages.UserPrefsPage.userPrefsPage
-import com.readingbat.posts.AdminPost.adminActions
 import com.readingbat.posts.ChallengePost.checkAnswers
 import com.readingbat.posts.ChallengePost.clearChallengeAnswers
 import com.readingbat.posts.ChallengePost.clearGroupAnswers
@@ -246,12 +245,6 @@ fun Routing.userRoutes(metrics: Metrics, contentSrc: () -> ReadingBatContent) {
 
   get(ADMIN_ENDPOINT, metrics) {
     respondWith { adminDataPage(contentSrc(), fetchUser()) }
-  }
-
-  post(ADMIN_ENDPOINT) {
-    metrics.measureEndpointRequest(ADMIN_ENDPOINT) {
-      respondWith { adminActions(contentSrc(), fetchUser()) }
-    }
   }
 
   get(LOGOUT_ENDPOINT, metrics) {

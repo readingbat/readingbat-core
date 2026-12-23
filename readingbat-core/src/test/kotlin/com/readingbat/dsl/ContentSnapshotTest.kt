@@ -143,7 +143,7 @@ class ContentSnapshotTest : StringSpec() {
 
     "all restored challenges share one cache, so clearing it reaches included groups" {
       val restored = GitHubTestContent.create().snapshot().withAnswers().toContent(GitHubTestContent.sources())
-      restored.clearSourcesMap()
+      restored.functionInfoMap.clear()
       restored.functionInfoMap shouldHaveSize 0
       restored.java["Java Tests"]["StringListTest1"].functionInfo().correctAnswers.shouldNotBeEmpty()
       restored.functionInfoMap shouldHaveSize 1

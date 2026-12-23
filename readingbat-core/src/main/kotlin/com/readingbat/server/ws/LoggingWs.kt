@@ -23,15 +23,11 @@ import com.readingbat.common.Endpoints.LOGGING_ENDPOINT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Metrics
 import com.readingbat.dsl.InvalidRequestException
-import com.readingbat.dsl.ReadingBatContent
-import com.readingbat.server.ReadingBatServer.content
 import com.readingbat.server.ServerUtils.fetchUser
-import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.LOAD_CHALLENGE
-import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CACHE
+import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.CHECK_CONTENT
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CONTENT_DSL
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RUN_GC
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommandData
-import com.readingbat.server.ws.PubSubCommandsWs.LoadChallengeType
 import com.readingbat.server.ws.PubSubCommandsWs.publishLog
 import com.readingbat.server.ws.WsCommon.LOG_ID
 import com.readingbat.server.ws.WsCommon.closeChannels
@@ -66,7 +62,7 @@ import kotlin.time.measureTime
  *
  * Provides two main capabilities:
  * 1. An admin command processor that listens on [adminCommandFlow] and executes operations
- *    such as DSL content reset, cache clearing, challenge loading, and garbage collection.
+ *    such as a check for new content, a DSL content reset, and garbage collection.
  * 2. A logging WebSocket endpoint that streams timestamped log messages to connected admin
  *    clients, filtered by a unique log ID so multiple admin sessions can run independently.
  */
@@ -84,8 +80,11 @@ internal object LoggingWs {
     val enabled get() = logId.isNotEmpty()
   }
 
-  /** Launches background coroutines that process admin commands and dispatch log messages to WebSocket clients. */
-  fun initThreads(contentSrc: () -> ReadingBatContent, resetContentFunc: suspend (String) -> Unit) {
+  /**
+   * Launches background coroutines that process admin commands and dispatch log messages to WebSocket clients.
+   * [resetContent] and [checkContent] are given the log id of the admin who asked.
+   */
+  fun initThreads(resetContent: suspend (String) -> Unit, checkContent: suspend (String) -> Unit) {
     scope.launch(CoroutineName("logging-ws-adminCommandChannel")) {
       while (isActive) {
         runCatching {
@@ -96,38 +95,12 @@ internal object LoggingWs {
               val logItem = { s: String -> publishLog(s, data.logId) }
 
                 when (data.command) {
+                  CHECK_CONTENT -> {
+                    launchContentCommand("Content check finished in", data.logId, checkContent)
+                  }
+
                   RESET_CONTENT_DSL -> {
-                    // Evaluating every challenge takes minutes, and later commands shouldn't have to wait for it
-                    scope.launch(CoroutineName("logging-ws-resetContent")) {
-                      measureTime { resetContentFunc(data.logId) }
-                        .also { dur ->
-                          "DSL content reset in $dur"
-                            .also {
-                              logger.info { it }
-                              logItem(it)
-                            }
-                        }
-                    }
-                  }
-
-                  RESET_CACHE -> {
-                    resetCache(contentSrc())
-                      .also {
-                        logger.info { it }
-                        logItem(it)
-                      }
-                  }
-
-                  LOAD_CHALLENGE -> {
-                    val type = Json.decodeFromString<LoadChallengeType>(data.jsonArgs)
-                    type.languageTypes
-                      .forEach { langType ->
-                        content.load().loadChallenges(langType, logItem, "", false)
-                          .also {
-                            logger.info { it }
-                            logItem(it)
-                          }
-                      }
+                    launchContentCommand("DSL content reset in", data.logId, resetContent)
                   }
 
                   RUN_GC -> {
@@ -171,16 +144,16 @@ internal object LoggingWs {
     }
   }
 
-  /** Clears the answers of [content], unless they are stored, and returns what to tell the admin. */
-  fun resetCache(content: ReadingBatContent): String {
-    // The same answers would be computed again, while people wait for them
-    if (content.origin != null)
-      return "Challenge cache not reset -- \"Reset ReadingBat Content\" computes stored answers again"
-
-    val cnt = content.functionInfoMap.size
-    content.clearSourcesMap()
-    return "Challenge cache reset -- $cnt challenges removed"
-  }
+  // Evaluating every challenge takes minutes, and later commands shouldn't have to wait for it
+  private fun launchContentCommand(doneMsg: String, logId: String, command: suspend (String) -> Unit) =
+    scope.launch(CoroutineName("logging-ws-contentCommand")) {
+      val dur = measureTime { command(logId) }
+      "$doneMsg $dur"
+        .also {
+          logger.info { it }
+          publishLog(it, logId)
+        }
+    }
 
   fun Routing.loggingWsEndpoint(metrics: Metrics) {
     webSocket("$WS_ROOT$LOGGING_ENDPOINT/{$LOG_ID}") {
