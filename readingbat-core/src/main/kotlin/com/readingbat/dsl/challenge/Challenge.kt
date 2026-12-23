@@ -20,6 +20,7 @@ package com.readingbat.dsl.challenge
 import ch.obermuhlner.scriptengine.java.Isolation
 import com.pambrose.common.util.AbstractRepo
 import com.pambrose.common.util.FileSystemSource
+import com.pambrose.common.util.GitHubRepo
 import com.pambrose.common.util.ensureSuffix
 import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.pathOf
@@ -27,18 +28,15 @@ import com.pambrose.common.util.toDoubleQuoted
 import com.pambrose.common.util.toSingleQuoted
 import com.pambrose.common.util.withLineNumbers
 import com.readingbat.common.FunctionInfo
-import com.readingbat.common.KeyConstants.SOURCE_CODE_KEY
-import com.readingbat.common.KeyConstants.keyOf
 import com.readingbat.dsl.ChallengeGroup
-import com.readingbat.dsl.ContentCaches.sourceCache
 import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.LanguageType.Kotlin
 import com.readingbat.dsl.LanguageType.Python
 import com.readingbat.dsl.MarkdownParser
 import com.readingbat.dsl.ReadingBatDslMarker
+import com.readingbat.dsl.RepoRef
 import com.readingbat.dsl.ReturnType
 import com.readingbat.dsl.agentLaunchId
-import com.readingbat.dsl.isContentCachingEnabled
 import com.readingbat.dsl.parse.JavaParse
 import com.readingbat.dsl.parse.JavaParse.convertToScript
 import com.readingbat.dsl.parse.JavaParse.deriveJavaReturnType
@@ -54,11 +52,11 @@ import com.readingbat.dsl.parse.PythonParse.extractPythonInvocations
 import com.readingbat.server.ChallengeName
 import com.readingbat.server.Invocation
 import com.readingbat.server.ScriptPools
+import com.readingbat.server.ScriptPools.scriptTimeout
 import com.readingbat.utils.toCapitalized
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.net.URL
 import java.nio.file.Paths
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.incrementAndFetch
@@ -97,6 +95,9 @@ sealed class Challenge(
   private val isDescriptionSetInDsl by lazy { description.isNotBlank() }
   internal val parsedDescription by lazy { MarkdownParser.toHtml(description) }
   internal val path by lazy { pathOf(languageName, groupName, challengeName) }
+
+  /** The path of the source file from the root of its repo. */
+  internal val sourcePath by lazy { pathOf(srcPath, fqName) }
 
   private val languageGroup get() = challengeGroup.languageGroup
   private val metrics get() = challengeGroup.languageGroup.metrics
@@ -146,54 +147,58 @@ sealed class Challenge(
         }
       }
 
-  private val sourceCodeKey by lazy { keyOf(SOURCE_CODE_KEY, languageType.name, md5()) }
+  /**
+   * Evaluates the source [code] and keeps the resulting [FunctionInfo] for [functionInfo] to return. If another call
+   * got there first, its result is kept and returned instead.
+   */
+  private suspend fun evaluate(code: String): FunctionInfo {
+    val funcInfo = measureParsing(code)
+    return content.functionInfoMap.putIfAbsent(challengeId, funcInfo) ?: funcInfo
+  }
 
-  private fun fetchSourceCodeFromCache() = if (isContentCachingEnabled()) sourceCache[sourceCodeKey] else null
+  /** Gives this challenge the results of an evaluation done earlier, for [functionInfo] to return. */
+  internal fun restore(funcInfo: FunctionInfo, evaluatedDescription: String) {
+    description = evaluatedDescription
+    content.functionInfoMap[challengeId] = funcInfo
+  }
+
+  private suspend fun readRemoteSource(): String {
+    val timer = metrics.challengeRemoteReadDuration.labelValues(agentLaunchId()).startTimer()
+    try {
+      return withContext(Dispatchers.IO) {
+        when (val root = repo) {
+          is GitHubRepo -> content.sources.read(RepoRef(root, branchName), sourcePath)
+          else -> (root as AbstractRepo).file(pathOf(branchName, sourcePath)).content
+        }
+      }
+    } finally {
+      timer.observeDuration()
+    }
+  }
+
+  private fun readLocalSource(): String {
+    val fs = repo as FileSystemSource
+    // Relative to the source root: since common-utils 4.x, file() resolves against pathPrefix
+    // itself, so prepending it here as well doubles it -- harmless for "./", fatal for "../".
+    val file = fs.file(pathOf(srcPath, packageNameAsPath, fileName))
+    logger.info { """Fetching "${file.fileName}" from "${Paths.get("").toAbsolutePath()}""" }
+    return file.content
+  }
+
+  private suspend fun readSource() = if (repo.remote) readRemoteSource() else readLocalSource()
 
   /**
    * Retrieves or computes the [FunctionInfo] for this challenge. Results are cached when running
-   * in production or test mode. Source code is fetched from the configured repo (local or remote).
+   * in production or test mode, and always for a remote repo. Source code is fetched from the configured repo (local
+   * or remote).
    */
   suspend fun functionInfo(): FunctionInfo =
-    if (repo.remote) {
+    if (repo.remote || content.cacheChallenges) {
       // Compute outside computeIfAbsent's bin lock: the blocking network fetch + script eval must
-      // not hold the ConcurrentHashMap lock. A rare race may compute twice, but putIfAbsent keeps one.
-      content.functionInfoMap[challengeId] ?: run {
-        val timer = metrics.challengeRemoteReadDuration.labelValues(agentLaunchId()).startTimer()
-        val code =
-          fetchSourceCodeFromCache() ?: try {
-            val path = pathOf((repo as AbstractRepo).rawSourcePrefix, branchName, srcPath, fqName)
-            val (text, dur) = measureTimedValue { withContext(Dispatchers.IO) { URL(path).readText() } }
-            logger.debug { """Fetched "${pathOf(groupName, fileName)}" in: $dur from: $path""" }
-
-            if (isContentCachingEnabled()) {
-              sourceCache[sourceCodeKey] = text
-              logger.debug { """Saved "${pathOf(groupName, fileName)}" to content cache""" }
-            }
-            text
-          } finally {
-            timer.observeDuration()
-          }
-        val funcInfo = measureParsing(code)
-        content.functionInfoMap.putIfAbsent(challengeId, funcInfo) ?: funcInfo
-      }
+      // not hold the ConcurrentHashMap lock. A rare race may compute twice, but evaluate() keeps one.
+      content.functionInfoMap[challengeId] ?: evaluate(readSource())
     } else {
-      suspend fun parseCode(): FunctionInfo {
-        val fs = repo as FileSystemSource
-        // Relative to the source root: since common-utils 4.x, file() resolves against pathPrefix
-        // itself, so prepending it here as well doubles it -- harmless for "./", fatal for "../".
-        val file = fs.file(pathOf(srcPath, packageNameAsPath, fileName))
-        logger.info { """Fetching "${file.fileName}" from "${Paths.get("").toAbsolutePath()}""" }
-        return measureParsing(file.content)
-      }
-
-      if (content.cacheChallenges)
-        content.functionInfoMap[challengeId] ?: run {
-          val funcInfo = parseCode()
-          content.functionInfoMap.putIfAbsent(challengeId, funcInfo) ?: funcInfo
-        }
-      else
-        parseCode()
+      measureParsing(readSource())
     }
 
   internal open fun validate() {
@@ -264,7 +269,7 @@ class JavaChallenge(
     val timedValue =
       measureTimedValue {
         ScriptPools.javaScriptPool
-          .eval {
+          .eval(scriptTimeout) {
             assignIsolation(Isolation.IsolatedClassLoader) // https://github.com/eobermuhlner/java-scriptengine
             import(List::class.java)
             import(ArrayList::class.java)
@@ -317,7 +322,7 @@ class KotlinChallenge(
 
     measureTime {
       ScriptPools.kotlinScriptPool
-        .eval {
+        .eval(scriptTimeout) {
           add(KotlinParse.VAR_NAME, correctAnswers, typeOf<Any>())
           eval(script)
         }
@@ -369,7 +374,7 @@ class PythonChallenge(
 
     measureTime {
       ScriptPools.pythonScriptPool
-        .eval {
+        .eval(scriptTimeout) {
           add(PythonParse.VAR_NAME, correctAnswers)
           eval(script)
         }

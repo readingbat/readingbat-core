@@ -25,7 +25,6 @@ import com.pambrose.common.util.FileSystemSource
 import com.pambrose.common.util.pathOf
 import com.pambrose.common.util.pluralize
 import com.readingbat.common.Constants.NO_TRACK_HEADER
-import com.readingbat.common.FunctionInfo
 import com.readingbat.common.PropertyNames.CONTENT
 import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.LanguageType.Kotlin
@@ -75,14 +74,24 @@ import kotlin.time.measureTimedValue
  * ```
  */
 @ReadingBatDslMarker
-class ReadingBatContent {
+class ReadingBatContent internal constructor(
+  // Where this content's files come from
+  internal val sources: ContentSources,
+) {
+  /** Creates an empty content. One created while another is being loaded shares the other's sources. */
+  constructor() : this(ContentSources.currentOrNew())
+
   internal val timeStamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("M/d/y H:m:ss"))
   private val languageList by lazy { [java, python, kotlin] }
   private val languageMap by lazy { languageList.associateBy { it.languageType } }
 
+  /** Where a content restored from a snapshot came from, or null if this wasn't. */
+  @Volatile
+  internal var origin: ContentOrigin? = null
+
   // contentMap will prevent reading the same content multiple times
   internal val contentMap = ConcurrentHashMap<String, ReadingBatContent>()
-  internal val functionInfoMap = ConcurrentHashMap<Int, FunctionInfo>()
+  internal val functionInfoMap get() = sources.functionInfoMap
 
   internal var maxHistoryLength = 10
   internal var maxClassCount = 25
@@ -97,6 +106,8 @@ class ReadingBatContent {
   val kotlin by lazy { LanguageGroup<KotlinChallenge>(this, Kotlin) }
 
   val languages by lazy { [python, java, kotlin] }
+
+  internal val allChallenges get() = languages.flatMap { it.challengeGroups }.flatMap { it.challenges }
 
   val cacheChallenges get() = isProduction() || isTesting()
 
@@ -248,16 +259,17 @@ class ReadingBatContent {
     }
 
   internal fun evalContent(contentSource: ContentSource, variableName: String): ReadingBatContent =
-    // Catch exceptions so that remote code does not bring down the server
+    // Catch exceptions so that remote code does not bring down the server. The failure is recorded for the content
+    // loader, which must not take the empty content returned here for what the source really holds.
     runCatching {
       val src = contentSource.source
       contentMap.computeIfAbsent(src) {
         logger.info { "Computing contentMap element for $src" }
-        val dslCode = readContentDsl(contentSource)
-        evalContentDsl(src, variableName, dslCode)
+        evalContentDsl(contentSource, variableName, sources)
       }
     }.getOrElse { e ->
       logger.error(e) { "While evaluating content source: ${contentSource.source.ifEmpty { "<local>" }}" }
+      sources.failures += e
       ReadingBatContent()
     }
 

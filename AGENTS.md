@@ -228,10 +228,28 @@ script engines:
 2. **`ReadingBatContent`** holds three `LanguageGroup`s: `java`, `python`, `kotlin`
 3. Each `LanguageGroup` contains `ChallengeGroup`s, each containing `Challenge`s
 4. Content can be loaded from local files (`FileSystemSource`) or GitHub repos (`GitHubContent`)
-5. **`ContentDsl.kt`** handles reading and evaluating DSL code — `readContentDsl()` reads source, `evalContentDsl()`
-   evaluates it via Kotlin scripting
+5. **`ContentDsl.kt`** handles DSL code — `evalContentDsl()` reads it through `ContentSources` and evaluates it via
+   Kotlin scripting
 6. The DSL file and variable name are configured via `Property.DSL_FILE_NAME` and `Property.DSL_VARIABLE_NAME` (HOCON
    properties)
+
+### Stored Content
+
+`ContentLoader` loads the content, checks it for changes, and swaps in a new build. With `contentCachingEnabled` it
+starts from a `ContentSnapshot`, the evaluated content as JSON in `content_snapshots`.
+
+- **Increase `ContentSnapshot.FORMAT_VERSION`** with any change to the snapshot classes that a stored one can't be read
+  through. An older format is ignored and the content is built again.
+- **A challenge's key must cover everything its answers depend on**: a matching key reuses stored answers without running
+  the challenge. The core version is part of it, so a change to parsing or evaluation reaches stored answers only with a
+  version bump, not between two builds of one version.
+- **Never swap in or save a build that had a failure.** `evalContent` replaces an include that fails with empty content,
+  so a build can look complete with a whole repo missing. `ContentSources.failures` says whether it is, and `toSnapshot`
+  throws an exception if so.
+- **Read a repo's files through `ContentSources`**, never straight from its branch. It keeps each repo at one commit, and
+  records what the content uses there. A push that changes none of that is skipped, so a file read any other way could
+  change unnoticed. Scripts get it from a thread-local that `evalContentDsl` sets, so the DSL has to be evaluated on the
+  calling thread, without the script pools' timeout.
 
 ### Dual Configuration System
 

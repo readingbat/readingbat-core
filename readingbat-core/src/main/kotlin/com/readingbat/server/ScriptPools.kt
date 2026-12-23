@@ -24,6 +24,7 @@ import com.pambrose.common.script.PythonExprEvaluatorPool
 import com.pambrose.common.script.PythonScriptPool
 import com.readingbat.common.Property
 import io.github.oshai.kotlinlogging.KotlinLogging
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Lazily initialized pools of JSR-223 script engines and expression evaluators.
@@ -35,6 +36,14 @@ import io.github.oshai.kotlinlogging.KotlinLogging
  */
 internal object ScriptPools {
   private val logger = KotlinLogging.logger {}
+
+  /**
+   * How long one challenge's script may run. The content loader runs every challenge, one at a time, so a script that
+   * never ended would stop it for good. A variable so that a test of the limit doesn't have to wait this long.
+   */
+  @Volatile
+  internal var scriptTimeout = 2.minutes
+
   internal val javaScriptPool by lazy {
     // Global context cannot be null for the java script engine
     JavaScriptPool(Property.JAVA_SCRIPTS_POOL_SIZE.getProperty(5), false)

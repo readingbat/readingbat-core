@@ -21,11 +21,8 @@ import com.pambrose.common.util.ContentSource
 import com.pambrose.common.util.GitHubFile
 import com.pambrose.common.util.GitHubRepo
 import com.pambrose.common.util.OwnerType
-import com.pambrose.common.util.md5Of
 import com.readingbat.common.Constants.UNASSIGNED
 import com.readingbat.common.EnvVar
-import com.readingbat.common.KeyConstants.CONTENT_DSL_KEY
-import com.readingbat.common.KeyConstants.keyOf
 import com.readingbat.common.Property.AGENT_LAUNCH_ID
 import com.readingbat.common.Property.CONTENT_CACHING_ENABLED
 import com.readingbat.common.Property.DBMS_ENABLED
@@ -33,13 +30,11 @@ import com.readingbat.common.Property.IS_PRODUCTION
 import com.readingbat.common.Property.IS_TESTING
 import com.readingbat.common.Property.MULTI_SERVER_ENABLED
 import com.readingbat.common.Property.SAVE_REQUESTS_ENABLED
-import com.readingbat.dsl.ContentCaches.contentDslCache
 import com.readingbat.dsl.ContentDsl.logger
 import com.readingbat.server.ReadingBatServer
 import com.readingbat.server.ScriptPools.kotlinScriptPool
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.runBlocking
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.reflect.KFunction
 import kotlin.time.measureTimedValue
 
@@ -78,13 +73,6 @@ class GitHubContent(
   )
 
 private const val GH_PREFIX = "https://raw.githubusercontent.com"
-
-/** Thread-safe caches for DSL code, source files, and directory listings to avoid redundant remote fetches. */
-object ContentCaches {
-  val contentDslCache = ConcurrentHashMap<String, String>()
-  val sourceCache = ConcurrentHashMap<String, String>()
-  val dirCache = ConcurrentHashMap<String, MutableList<String>>()
-}
 
 /**
  * Entry point for the ReadingBat content DSL. Creates and configures a [ReadingBatContent] instance.
@@ -142,57 +130,23 @@ internal fun agentLaunchId() = AGENT_LAUNCH_ID.getProperty(UNASSIGNED, false)
 fun ContentSource.eval(enclosingContent: ReadingBatContent, variableName: String = "content"): ReadingBatContent =
   enclosingContent.evalContent(this, variableName)
 
-private fun contentDslKey(source: String) = keyOf(CONTENT_DSL_KEY, md5Of(source))
-
-private fun fetchContentDslFromCache(source: String) =
-  if (isContentCachingEnabled()) contentDslCache[contentDslKey(source)] else null
-
-private fun saveContentDslToCache(source: String, dsl: String) {
-  if (isContentCachingEnabled()) {
-    contentDslCache[contentDslKey(source)] = dsl
-    logger.info { "Saved ${source.removePrefix(GH_PREFIX)} to content cache" }
-  }
-}
-
-/** Reads DSL source code from a [ContentSource], using the cache for remote sources when available. */
-internal fun readContentDsl(contentSource: ContentSource) =
-  measureTimedValue {
-    if (!contentSource.remote) {
-      contentSource.content
-    } else {
-      var dslCode = fetchContentDslFromCache(contentSource.source)
-      if (dslCode != null) {
-        logger.info { "Fetched ${contentSource.source.removePrefix(GH_PREFIX)} from cache" }
-      } else {
-        dslCode = contentSource.content
-        saveContentDslToCache(contentSource.source, dslCode)
-      }
-      dslCode
-    }
-  }.let {
-    logger.info { "Read content for ${contentSource.source.removePrefix(GH_PREFIX)} in ${it.duration}" }
-    it.value
-  }
-
 /**
- * Evaluates DSL [code] as a Kotlin script, adding necessary imports and returning the resulting
- * [ReadingBatContent]. The [variableName] identifies the content variable in the script.
+ * Reads the DSL code in [source] and evaluates it as a Kotlin script, adding necessary imports, and returns the resulting
+ * [ReadingBatContent]. The [variableName] identifies the content variable in the script. Its files, and those of the
+ * contents it includes, are read from [sources].
  */
-internal fun evalContentDsl(
-  source: String,
-  variableName: String = "content",
-  code: String,
-) =
-  runBlocking {
-    measureTimedValue {
-      logger.info { "Starting eval for ${source.removePrefix(GH_PREFIX)}" }
-      val withImports = addImports(code, variableName)
-      evalDsl(withImports, source)
-    }
-  }.let {
-    logger.info { "Evaluated ${source.removePrefix(GH_PREFIX)} in ${it.duration}" }
-    it.value
-  }
+internal fun evalContentDsl(source: ContentSource, variableName: String, sources: ContentSources): ReadingBatContent {
+  val name = source.source.removePrefix(GH_PREFIX)
+  val (code, readTime) = measureTimedValue { sources.read(source) }
+  logger.info { "Read content for $name in $readTime" }
+
+  logger.info { "Starting eval for $name" }
+  // The script has to run on this thread, which is how it gets the sources. The pool's timeout would use another one.
+  val (content, evalTime) =
+    measureTimedValue { sources.whileCurrent { runBlocking { evalDsl(addImports(code, variableName), name) } } }
+  logger.info { "Evaluated $name in $evalTime" }
+  return content
+}
 
 /**
  * Prepends any missing imports for DSL classes and functions to the [code], and appends the
@@ -230,7 +184,7 @@ private suspend fun evalDsl(code: String, sourceName: String) =
   runCatching {
     kotlinScriptPool.eval { eval(code) as ReadingBatContent }.apply { validate() }
   }.onFailure { _ ->
-    logger.info { "Error in ${sourceName.removePrefix(GH_PREFIX)}:\n$code" }
+    logger.info { "Error in $sourceName:\n$code" }
   }.getOrThrow()
 
 /** Holder for the DSL logger. */

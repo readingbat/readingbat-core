@@ -85,7 +85,7 @@ internal object LoggingWs {
   }
 
   /** Launches background coroutines that process admin commands and dispatch log messages to WebSocket clients. */
-  fun initThreads(contentSrc: () -> ReadingBatContent, resetContentFunc: (String) -> Unit) {
+  fun initThreads(contentSrc: () -> ReadingBatContent, resetContentFunc: suspend (String) -> Unit) {
     scope.launch(CoroutineName("logging-ws-adminCommandChannel")) {
       while (isActive) {
         runCatching {
@@ -97,26 +97,24 @@ internal object LoggingWs {
 
                 when (data.command) {
                   RESET_CONTENT_DSL -> {
-                    measureTime { resetContentFunc(data.logId) }
-                      .also { dur ->
-                        "DSL content reset in $dur"
-                          .also {
-                            logger.info { it }
-                            logItem(it)
-                          }
-                      }
+                    // Evaluating every challenge takes minutes, and later commands shouldn't have to wait for it
+                    scope.launch(CoroutineName("logging-ws-resetContent")) {
+                      measureTime { resetContentFunc(data.logId) }
+                        .also { dur ->
+                          "DSL content reset in $dur"
+                            .also {
+                              logger.info { it }
+                              logItem(it)
+                            }
+                        }
+                    }
                   }
 
                   RESET_CACHE -> {
-                    val content = contentSrc()
-                    val cnt = content.functionInfoMap.size
-                    content.clearSourcesMap()
-                      .let {
-                        "Challenge cache reset -- $cnt challenges removed"
-                          .also {
-                            logger.info { it }
-                            logItem(it)
-                          }
+                    resetCache(contentSrc())
+                      .also {
+                        logger.info { it }
+                        logItem(it)
                       }
                   }
 
@@ -171,6 +169,17 @@ internal object LoggingWs {
         }
       }
     }
+  }
+
+  /** Clears the answers of [content], unless they are stored, and returns what to tell the admin. */
+  fun resetCache(content: ReadingBatContent): String {
+    // The same answers would be computed again, while people wait for them
+    if (content.origin != null)
+      return "Challenge cache not reset -- \"Reset ReadingBat Content\" computes stored answers again"
+
+    val cnt = content.functionInfoMap.size
+    content.clearSourcesMap()
+    return "Challenge cache reset -- $cnt challenges removed"
   }
 
   fun Routing.loggingWsEndpoint(metrics: Metrics) {

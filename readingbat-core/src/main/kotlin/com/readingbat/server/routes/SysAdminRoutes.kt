@@ -18,21 +18,18 @@
 package com.readingbat.server.routes
 
 import com.pambrose.common.response.respondWith
-import com.pambrose.common.util.pluralize
 import com.readingbat.common.Endpoints.DELETE_CONTENT_IN_CONTENT_CACHE_ENDPOINT
 import com.readingbat.common.Endpoints.GARBAGE_COLLECTOR_ENDPOINT
 import com.readingbat.common.Endpoints.RESET_CACHE_ENDPOINT
 import com.readingbat.common.Endpoints.RESET_CONTENT_DSL_ENDPOINT
 import com.readingbat.common.Metrics
-import com.readingbat.dsl.ContentCaches.contentDslCache
-import com.readingbat.dsl.ContentCaches.dirCache
-import com.readingbat.dsl.ContentCaches.sourceCache
 import com.readingbat.dsl.InvalidRequestException
-import com.readingbat.dsl.isContentCachingEnabled
+import com.readingbat.server.ReadingBatServer
 import com.readingbat.server.ServerUtils.authenticateAdminUser
 import com.readingbat.server.ServerUtils.fetchUser
 import com.readingbat.server.ServerUtils.paramMap
 import com.readingbat.server.ServerUtils.post
+import com.readingbat.server.routes.SysAdminRoutes.deleteStoredContent
 import com.readingbat.server.routes.SysAdminRoutes.logger
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.LOAD_CHALLENGE
 import com.readingbat.server.ws.PubSubCommandsWs.AdminCommand.RESET_CACHE
@@ -46,63 +43,31 @@ import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.post
-import kotlin.time.measureTime
 
 /** Logger holder for system admin routes. */
 object SysAdminRoutes {
   internal val logger = KotlinLogging.logger {}
+
+  /** Deletes the content stored in the DBMS, and returns a message that says whether there was any. */
+  internal fun deleteStoredContent() =
+    if (ReadingBatServer.contentLoader?.deleteStored() == true)
+      "Stored content deleted. The next start will build it again"
+    else
+      "No stored content to delete"
 }
 
 /**
- * Registers system administrator routes for cache management and server operations.
+ * Registers system administrator routes for managing content and server operations.
  *
- * Endpoints include resetting the content DSL, clearing all caches (DSL, source code,
- * directory contents), invoking the garbage collector, and triggering per-language
- * challenge loading. All operations require admin authentication and publish progress
- * messages to the logging WebSocket via [com.readingbat.server.ws.PubSubCommandsWs].
+ * Endpoints include rebuilding the content, clearing the challenge cache, deleting the content
+ * stored in the DBMS, invoking the garbage collector, and triggering per-language challenge
+ * loading. All operations require admin authentication and publish progress messages to the
+ * logging WebSocket via [com.readingbat.server.ws.PubSubCommandsWs].
  */
-fun Routing.sysAdminRoutes(metrics: Metrics, resetContentFunc: (String) -> Unit) {
+fun Routing.sysAdminRoutes(metrics: Metrics) {
   suspend fun ApplicationCall.logId(): String {
     val paranMap = paramMap()
     return paranMap[LOG_ID] ?: throw InvalidRequestException("Missing log id")
-  }
-
-  fun deleteAllCaches(logId: String): String {
-    fun deleteContentDslCache(): String {
-      val cnt = contentDslCache.count()
-      contentDslCache.clear()
-      return "$cnt content DSLs ${"file".pluralize(cnt)} deleted from cache"
-        .also { msg ->
-          logger.info { msg }
-          publishLog(msg, logId)
-        }
-    }
-
-    fun deleteSourceCodeCache(): String {
-      val cnt = sourceCache.count()
-      sourceCache.clear()
-      return "$cnt source code ${"file".pluralize(cnt)} deleted from cache"
-        .also { msg ->
-          logger.info { msg }
-          publishLog(msg, logId)
-        }
-    }
-
-    fun deleteDirContentsCache(): String {
-      val cnt = dirCache.count()
-      dirCache.clear()
-      return "$cnt directory ${"content".pluralize(cnt)} deleted from cache"
-        .also { msg ->
-          logger.info { msg }
-          publishLog(msg, logId)
-        }
-    }
-
-    return [
-      deleteContentDslCache(),
-      deleteSourceCodeCache(),
-      deleteDirContentsCache(),
-    ].joinToString(", ")
   }
 
   post(RESET_CONTENT_DSL_ENDPOINT, metrics) {
@@ -110,22 +75,9 @@ fun Routing.sysAdminRoutes(metrics: Metrics, resetContentFunc: (String) -> Unit)
       val user = fetchUser()
       val logId = call.logId()
       authenticateAdminUser(user) {
-        deleteAllCaches(logId)
-        // Run on the first server alone initially, to avoid multiple servers caching to redis simultaneously
-        if (isContentCachingEnabled()) {
-          measureTime { resetContentFunc(logId) }
-            .also { dur ->
-              "Initial DSL content reset in $dur"
-                .also {
-                  logger.info { it }
-                  publishLog(it, logId)
-                }
-            }
-        }
         publishAdminCommand(RESET_CONTENT_DSL, logId)
         ""
       }
-      ""
     }
   }
 
@@ -134,7 +86,6 @@ fun Routing.sysAdminRoutes(metrics: Metrics, resetContentFunc: (String) -> Unit)
       val user = fetchUser()
       val logId = call.logId()
       authenticateAdminUser(user) {
-        deleteAllCaches(logId)
         publishAdminCommand(RESET_CACHE, logId)
         ""
       }
@@ -146,7 +97,11 @@ fun Routing.sysAdminRoutes(metrics: Metrics, resetContentFunc: (String) -> Unit)
       val user = fetchUser()
       val logId = call.logId()
       authenticateAdminUser(user) {
-        deleteAllCaches(logId)
+        deleteStoredContent()
+          .also { msg ->
+            logger.info { msg }
+            publishLog(msg, logId)
+          }
       }
     }
   }

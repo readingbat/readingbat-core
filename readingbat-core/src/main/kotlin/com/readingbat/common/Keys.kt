@@ -29,9 +29,6 @@ internal object KeyConstants {
   const val NO_AUTH_KEY = "noauth"
   const val CORRECT_ANSWERS_KEY = "correct-answers"
   const val CHALLENGE_ANSWERS_KEY = "challenge-answers"
-  const val SOURCE_CODE_KEY = "source-code"
-  const val CONTENT_DSL_KEY = "content-dsl"
-  const val DIR_CONTENTS_KEY = "dir-contents"
 
   /** Joins the given key segments into a single composite key string separated by [KEY_SEP]. */
   fun keyOf(vararg keys: Any) = keys.joinToString(KEY_SEP) { it.toString() }

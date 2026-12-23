@@ -6,8 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Evaluated content is stored in the DBMS, so a restart serves it at once.** With `contentCachingEnabled` on, the server used to download and evaluate its content at every start, showing the loading page meanwhile, and then evaluate each challenge the first time someone opened it. It now keeps the groups, challenges, source, and answers in the new `content_snapshots` table and starts from them, without a script engine or GitHub. **Run `make dbmigrate` before deploying**, as the role the server signs in with, so that it owns the table: without the table the server still starts, but builds its content each time. The first start on this version builds the content once more, to fill the table
+- **Changed content is picked up without a restart.** At startup and every 10 minutes the server compares the files its content uses, at their repos' newest commits, its own DSL file, and the readingbat-core version with those the content was built from. If one differs, it builds the new content in the background, evaluating only the challenges that changed, and serves the old content until the new is complete. Content that fails to load is never served or stored in place of content that did; the new `content_build_failed_count` metric counts the failures. `readingbat.content.checkIntervalMins`, or `CONTENT_CHECK_INTERVAL_MINS`, sets the interval, and 0 checks only at startup. **A push to an included repo now runs on the server within minutes**
+- The system configuration and admin pages show when the content was built, from which commits, and how many of its challenges have been evaluated
+
+### Changed
+
+- **A production server evaluates every challenge in the background after it loads content**, whether or not the content is stored, so no visitor waits for a challenge's first evaluation
+- **GitHub repos are read as one archive per repo**, instead of about seven API calls for each challenge group. Without `GITHUB_OAUTH` or `~/.github` credentials they are now read anonymously, where listing a repo's files used to fail
+- **A challenge's script is stopped after two minutes.** One that never ended would have held up every later content update
+- "Reset ReadingBat Content" on the system admin page builds the content once, not twice, and other admin commands no longer wait for it. "Delete all content in content cache" deletes the stored content. "Reset Challenges Cache" leaves stored answers alone, since computing them again would give the same ones. `sysAdminRoutes` lost its `resetContentFunc` parameter
+
+### Removed
+
+- The in-memory caches of DSL code, source code, and directory listings, whose entries never expired, so they would have hidden changed content. The directory cache's key also left out the repo, so two repos with the same path would have shared an entry
+
 ### Fixed
 
+- "Reset Challenges Cache" and the `sources_cache_size` metric cover the challenges of included repos, whose answers were cached where neither looked
 - **`make dbmigrate`, `dbinfo`, `dbvalidate`, and `dbclean` work again.** They call tasks of the Flyway Gradle plugin, which was removed from the build in June 2025. The plugin is back, at the version the tests' Flyway uses, and works on the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, from `secrets/secrets.env` or the shell, instead of a fixed one on `localhost:5433`. `make dbclean`, which drops everything, refuses any address but `localhost:5432`, since another port can be a tunnel to production
 - The README's command for a local PostgreSQL names version 17, since the image's version 18 doesn't start with that volume path, and creates the `readingbat` database, which `make dbmigrate` needs
 

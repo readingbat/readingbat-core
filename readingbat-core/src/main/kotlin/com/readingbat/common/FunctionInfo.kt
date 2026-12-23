@@ -30,6 +30,7 @@ import com.pambrose.common.util.isSingleQuoted
 import com.pambrose.common.util.singleToDoubleQuoted
 import com.pambrose.common.util.toDoubleQuoted
 import com.pambrose.common.util.toSingleQuoted
+import com.readingbat.dsl.LanguageType
 import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.LanguageType.Kotlin
 import com.readingbat.dsl.LanguageType.Python
@@ -68,18 +69,43 @@ import io.github.oshai.kotlinlogging.KotlinLogging
  * @property originalCode The unmodified source code of the challenge function.
  * @property codeSnippet The displayable code snippet shown to users.
  * @property invocations The list of function invocations (test cases) for this challenge.
+ * @property correctAnswers The formatted correct answer for each invocation. Formatting is language-specific (e.g., Python
+ *   capitalizes booleans, Java/Kotlin uses lowercase).
  * @property returnType The expected return type of the challenge function.
- * @param rawAnswers The raw computed answers from evaluating the function against each invocation.
  */
-class FunctionInfo(
+class FunctionInfo private constructor(
   val challenge: Challenge,
   val languageName: LanguageName,
   val originalCode: String,
   val codeSnippet: String,
   val invocations: List<Invocation>,
+  // Before returnType, since the two constructors would have the same JVM signature with it last
+  val correctAnswers: List<String>,
   val returnType: ReturnType,
-  rawAnswers: List<*>,
 ) {
+  /**
+   * Creates a [FunctionInfo] from the values the challenge's script computed.
+   *
+   * @param rawAnswers The raw computed answers from evaluating the function against each invocation.
+   */
+  constructor(
+    challenge: Challenge,
+    languageName: LanguageName,
+    originalCode: String,
+    codeSnippet: String,
+    invocations: List<Invocation>,
+    returnType: ReturnType,
+    rawAnswers: List<*>,
+  ) : this(
+    challenge,
+    languageName,
+    originalCode,
+    codeSnippet,
+    invocations,
+    formatAnswers(challenge.languageType, returnType, rawAnswers),
+    returnType,
+  )
+
   val challengeName get() = challenge.challengeName
   val groupName get() = challenge.challengeGroup.groupName
   val languageType get() = challenge.challengeGroup.languageType
@@ -92,106 +118,6 @@ class FunctionInfo(
 
   /** MD5 hash uniquely identifying this challenge by language, group, and name. */
   val challengeMd5 by lazy { ChallengeMd5(languageType.languageName, groupName, challengeName) }
-
-  /**
-   * The formatted correct answers for each invocation, computed lazily from raw answers.
-   * Formatting is language-specific (e.g., Python capitalizes booleans, Java/Kotlin uses lowercase).
-   */
-  @Suppress("UNCHECKED_CAST")
-  val correctAnswers by lazy {
-    List(rawAnswers.size) { i ->
-      val raw = rawAnswers[i]
-
-      fun Any?.pythonAdjust(quoteIt: Boolean) =
-        toString().trim()
-          .removeSurrounding("[", "]").trim()
-          .let { splitTopLevelCommas(it) }
-          .map { it.trim().removeSurrounding("'").removeSurrounding("\"") }
-          .joinToString { if (quoteIt) it.toDoubleQuoted() else it }
-          .asBracketed()
-
-      when (returnType) {
-        BooleanType -> {
-          when (languageType) {
-            Python -> raw.toString().toCapitalized()
-            Java, Kotlin -> raw.toString()
-          }
-        }
-
-        IntType, FloatType -> {
-          raw.toString()
-        }
-
-        StringType -> {
-          raw.toString().toDoubleQuoted()
-        }
-
-        CharType -> {
-          raw.toString().toSingleQuoted()
-        }
-
-        BooleanArrayType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as BooleanArray).map { it }.joinToString().asBracketed()
-          }
-        }
-
-        IntArrayType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as IntArray).map { it }.joinToString().asBracketed()
-          }
-        }
-
-        FloatArrayType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as FloatArray).map { it }.joinToString().asBracketed()
-          }
-        }
-
-        StringArrayType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(true)
-            Java, Kotlin -> (raw as Array<String>).joinToString { it.toDoubleQuoted() }.asBracketed()
-          }
-        }
-
-        BooleanListType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as List<Boolean>).toString()
-          }
-        }
-
-        IntListType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as List<Int>).toString()
-          }
-        }
-
-        FloatListType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(false)
-            Java, Kotlin -> (raw as List<Float>).toString()
-          }
-        }
-
-        StringListType -> {
-          when (languageType) {
-            Python -> raw.pythonAdjust(true)
-            Java, Kotlin -> "[${(raw as List<String>).joinToString { it.toDoubleQuoted() }}]"
-          }
-        }
-
-        Runtime -> {
-          error("Invalid return type")
-        }
-      }
-    }
-  }
 
   /** Example placeholder text shown in the answer input field, based on the return type and language. */
   val placeHolder by lazy {
@@ -259,6 +185,112 @@ class FunctionInfo(
 
   companion object {
     private val logger = KotlinLogging.logger {}
+
+    /** Creates a [FunctionInfo] from [answers] that were formatted when they were computed, in an earlier process. */
+    internal fun restored(
+      challenge: Challenge,
+      originalCode: String,
+      codeSnippet: String,
+      invocations: List<Invocation>,
+      returnType: ReturnType,
+      answers: List<String>,
+    ) =
+      FunctionInfo(challenge, challenge.languageName, originalCode, codeSnippet, invocations, answers, returnType)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun formatAnswers(languageType: LanguageType, returnType: ReturnType, rawAnswers: List<*>): List<String> =
+      List(rawAnswers.size) { i ->
+        val raw = rawAnswers[i]
+
+        fun Any?.pythonAdjust(quoteIt: Boolean) =
+          toString().trim()
+            .removeSurrounding("[", "]").trim()
+            .let { splitTopLevelCommas(it) }
+            .map { it.trim().removeSurrounding("'").removeSurrounding("\"") }
+            .joinToString { if (quoteIt) it.toDoubleQuoted() else it }
+            .asBracketed()
+
+        when (returnType) {
+          BooleanType -> {
+            when (languageType) {
+              Python -> raw.toString().toCapitalized()
+              Java, Kotlin -> raw.toString()
+            }
+          }
+
+          IntType, FloatType -> {
+            raw.toString()
+          }
+
+          StringType -> {
+            raw.toString().toDoubleQuoted()
+          }
+
+          CharType -> {
+            raw.toString().toSingleQuoted()
+          }
+
+          BooleanArrayType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as BooleanArray).map { it }.joinToString().asBracketed()
+            }
+          }
+
+          IntArrayType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as IntArray).map { it }.joinToString().asBracketed()
+            }
+          }
+
+          FloatArrayType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as FloatArray).map { it }.joinToString().asBracketed()
+            }
+          }
+
+          StringArrayType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(true)
+              Java, Kotlin -> (raw as Array<String>).joinToString { it.toDoubleQuoted() }.asBracketed()
+            }
+          }
+
+          BooleanListType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as List<Boolean>).toString()
+            }
+          }
+
+          IntListType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as List<Int>).toString()
+            }
+          }
+
+          FloatListType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(false)
+              Java, Kotlin -> (raw as List<Float>).toString()
+            }
+          }
+
+          StringListType -> {
+            when (languageType) {
+              Python -> raw.pythonAdjust(true)
+              Java, Kotlin -> "[${(raw as List<String>).joinToString { it.toDoubleQuoted() }}]"
+            }
+          }
+
+          Runtime -> {
+            error("Invalid return type")
+          }
+        }
+      }
 
     private fun String.isJavaBoolean() = this == "true" || this == "false"
 
