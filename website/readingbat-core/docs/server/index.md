@@ -106,6 +106,13 @@ Connection pooling is managed by HikariCP.
 ### Database Commands
 
 ```bash
+# Start a local PostgreSQL 18 container on localhost:5432, and create and migrate its database
+make db-start
+
+# Stop it, keeping its data; or drop its database and create it again, migrated
+make db-stop
+make db-reset
+
 # Run migrations
 make dbmigrate
 # or
@@ -119,10 +126,12 @@ make dbinfo
 make dbvalidate
 ```
 
-The commands use the database that `DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in
-`secrets/secrets.env` or the shell. Without them it is `readingbat` on `localhost:5432`, as `postgres` with
-the password `docker`. `make dbclean` refuses any address but `localhost:5432`, since another port can be a
-tunnel to production.
+`make db-start`, `db-stop`, and `db-reset` work only on the local container. The others use the database that
+`DBMS_URL`, `DBMS_USERNAME`, and `DBMS_PASSWORD` name, in `secrets/secrets.env` or the shell. Without them it is
+`make db-start`'s: `readingbat` on `localhost:5432`, as `postgres` with the password `docker`.
+
+`make dbclean` refuses any address but `localhost:5432`, since another port can be a tunnel to production. It also
+refuses while a `FLYWAY_*` variable or a `flyway.*` property is set, since those can name another database.
 
 Migration SQL files are located in `readingbat-core/src/main/resources/db/migration/`.
 
