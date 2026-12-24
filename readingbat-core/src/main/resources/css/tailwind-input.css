@@ -1,4 +1,6 @@
-@import "tailwindcss";
+/* source(none) turns off Tailwind's own search for class names, which reads every file in the checkout. Words in the
+   docs, the tests, and even bin/tailwindcss-v4 became rules that no page uses, over three quarters of the stylesheet. */
+@import "tailwindcss" source(none);
 
 /* Scan Kotlin source files for Tailwind class names */
 @source "../../kotlin/**/*.kt";

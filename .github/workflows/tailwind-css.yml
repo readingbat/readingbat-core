@@ -47,8 +47,7 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' && github.ref != 'refs/heads/master' }}
 
-      # Tailwind looks for class names in every file of the checkout, bin/tailwindcss-v4 included,
-      # so the download goes outside it and the vendored file stays: either would change the output.
+      # The download goes outside the checkout, where it can't be taken for part of the source.
       - name: Download the Linux build of Tailwind
         run: |
           cli="$RUNNER_TEMP/tailwindcss"

@@ -19,10 +19,14 @@ package com.readingbat.ci
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import java.io.File
 
-/** Checks that `tailwind-css.yml` regenerates the stylesheet with the version of Tailwind that built the checked-in one. */
+/**
+ * Checks that `tailwind-css.yml` regenerates the stylesheet with the version of Tailwind that built the checked-in one,
+ * and that the stylesheet holds only classes named in the Kotlin sources.
+ */
 class TailwindWorkflowTest : StringSpec() {
   init {
     "the Tailwind CSS check should download the version of the vendored CLI" {
@@ -31,6 +35,14 @@ class TailwindWorkflowTest : StringSpec() {
       withClue("bin/tailwindcss-v4 changed: update TAILWIND_VERSION and TAILWIND_SHA256 in tailwind-css.yml") {
         File("../.github/workflows/tailwind-css.yml").readText() shouldContain "TAILWIND_VERSION: \"$version\""
       }
+    }
+
+    "the stylesheet should be built from the Kotlin sources alone" {
+      val input = File("src/main/resources/css/tailwind-input.css").readLines()
+      withClue("Without source(none), Tailwind also takes class names from every other file, bin/ and docs/ included") {
+        input.filter { it.startsWith("@import") } shouldBe ["""@import "tailwindcss" source(none);"""]
+      }
+      input.filter { it.startsWith("@source") } shouldBe ["""@source "../../kotlin/**/*.kt";"""]
     }
   }
 }
