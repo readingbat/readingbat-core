@@ -4,6 +4,12 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- **The stylesheet is 18 KB instead of 79 KB**, or 4.5 KB instead of 17 KB compressed. Tailwind looked for class names in every file of the checkout, so words in the docs, the tests, and its own binary became rules that no page uses. It now reads only the Kotlin sources, which name every class the pages use
+
 ## [3.9.0] - 2026-12-23
 
 A content release. The server keeps its evaluated content in the DBMS, so a restart serves it at once instead of downloading and compiling it again, and changes to the content repos reach the site without a restart. **It adds a table, so run `make dbmigrate` before deploying**; that command, broken since June 2025, works again.

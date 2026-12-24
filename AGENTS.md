@@ -324,7 +324,9 @@ serving the files itself either way.
   signal. CI catches it, with the Linux build of the same Tailwind version: update `TAILWIND_VERSION` and
   `TAILWIND_SHA256` in `tailwind-css.yml` along with `bin/tailwindcss-v4`.
 - Tailwind scans Kotlin sources by regex (`@source "../../kotlin/**/*.kt"`) and cannot evaluate expressions, so a class
-  name must appear as a complete literal. Build them in `TwClasses.kt`, never by string concatenation.
+  name must appear as a complete literal. Build them in `TwClasses.kt`, never by string concatenation. It scans nothing
+  else: `source(none)` in `tailwind-input.css` stops it from reading the whole checkout, where words in the docs and in
+  `bin/tailwindcss-v4` had made the stylesheet over four times as large.
 - **Never signal state by color alone** (WCAG 2.1 §1.4.1) — pair every color with text or an icon. Answer results are
   the precedent: they carry `✓ correct` / `✗ try again` text plus an `aria-live` status region.
 - The color tokens are split by use — see the comments in `tailwind-input.css`. Reserve red for wrongness, never for
