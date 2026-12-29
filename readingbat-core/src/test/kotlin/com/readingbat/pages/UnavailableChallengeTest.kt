@@ -271,16 +271,24 @@ class UnavailableChallengeTest : StringSpec() {
       }
     }
 
-    "a teacher sees a student who cleared a group's answers as one who never started it" {
+    "a teacher's group page counts the students who have given an answer as having started" {
       with(Classroom()) {
-        withBrowser(working, student) { clearGroupAnswers() }
+        // The number of questions in each challenge, and then of students who started it
+        fun countsShouldBe(vararg counts: String) =
+          withBrowser(working, teacher, classCode) {
+            liveUpdates("$CHALLENGE_GROUP_ENDPOINT/java/$GROUP/$classCode")
+              .map { it.getValue(WsProtocol.MSG_FIELD).jsonPrimitive.content.trim().take(6) }
+              .shouldContainExactly(counts.toList())
+          }
+        countsShouldBe("(3 | 1", "(3 | 1", "(4 | 0")
 
-        withBrowser(working, teacher, classCode) {
-          val updates = liveUpdates("$CHALLENGE_GROUP_ENDPOINT/java/$GROUP/$classCode")
-          // The number of questions, and then of students who started
-          updates.map { it.getValue(WsProtocol.MSG_FIELD).jsonPrimitive.content.trim().take(6) } shouldContainExactly
-            ["(3 | 0", "(3 | 0", "(4 | 0"]
-        }
+        withBrowser(working, student) { clearGroupAnswers() }
+        countsShouldBe("(3 | 0", "(3 | 0", "(4 | 0")
+
+        // What the page sends when a student leaves an empty box
+        withBrowser(working, student) { answer(otherChallenge, ["", "", ""]) }
+        student.shouldHaveAnswersTo(otherChallenge, otherGroupChallenge)
+        countsShouldBe("(3 | 0", "(3 | 0", "(4 | 0")
       }
     }
 

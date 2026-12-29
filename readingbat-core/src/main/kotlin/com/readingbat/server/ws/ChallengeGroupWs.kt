@@ -142,7 +142,9 @@ internal object ChallengeGroupWs {
                       val historyMd5 = md5Of(languageName, groupName, challengeName, invocation)
                       val history = historyMap[historyMd5]
                       if (history != null) {
-                        attempted++
+                        // A box left empty is saved too, but as no answer
+                        if (history.answers.isNotEmpty())
+                          attempted++
                         if (history.correct)
                           numCorrect++
 
