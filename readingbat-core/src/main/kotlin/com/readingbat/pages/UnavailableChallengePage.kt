@@ -17,7 +17,6 @@
 
 package com.readingbat.pages
 
-import com.pambrose.common.util.decode
 import com.pambrose.common.util.pathOf
 import com.readingbat.common.Endpoints.CHALLENGE_ROOT
 import com.readingbat.common.TwClasses
@@ -25,19 +24,17 @@ import com.readingbat.common.User
 import com.readingbat.common.User.Companion.queryActiveTeachingClassCode
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.challenge.Challenge
-import com.readingbat.pages.PageUtils.addLink
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
+import com.readingbat.pages.PageUtils.groupLink
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
-import com.readingbat.pages.PageUtils.rawHtml
 import kotlinx.html.body
 import kotlinx.html.div
 import kotlinx.html.h2
 import kotlinx.html.head
 import kotlinx.html.html
 import kotlinx.html.p
-import kotlinx.html.span
 import kotlinx.html.stream.createHTML
 
 /**
@@ -58,8 +55,7 @@ internal object UnavailableChallengePage {
           bodyHeader(content, user, challenge.languageType, loginPath, false, queryActiveTeachingClassCode(user))
 
           h2 {
-            this@body.addLink(groupName.value.decode(), pathOf(CHALLENGE_ROOT, languageName, groupName))
-            span(classes = "px-0.5") { rawHtml("&rarr;") }
+            this@body.groupLink(challenge)
             +challengeName.value
           }
 

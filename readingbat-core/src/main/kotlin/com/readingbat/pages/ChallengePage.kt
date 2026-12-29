@@ -19,7 +19,6 @@ package com.readingbat.pages
 
 import com.pambrose.common.exposed.get
 import com.pambrose.common.exposed.readonlyTx
-import com.pambrose.common.util.decode
 import com.pambrose.common.util.pathOf
 import com.pambrose.common.util.toDoubleQuoted
 import com.readingbat.common.ClassCode
@@ -79,6 +78,7 @@ import com.readingbat.pages.PageUtils.addLink
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
 import com.readingbat.pages.PageUtils.enrolleesDesc
+import com.readingbat.pages.PageUtils.groupLink
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
 import com.readingbat.pages.PageUtils.rawHtml
@@ -221,11 +221,7 @@ internal object ChallengePage {
     val challenges = challenge.challengeGroup.challenges
 
     h2(classes = "mb-1") {
-      val groupPath = pathOf(CHALLENGE_ROOT, languageName, groupName)
-      this@displayChallenge.addLink(groupName.value.decode(), groupPath)
-      span(classes = "px-0.5") {
-        rawHtml("&rarr;")
-      }
+      this@displayChallenge.groupLink(challenge)
       +challengeName.value
     }
 

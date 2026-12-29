@@ -17,11 +17,10 @@
 
 package com.readingbat.server
 
-import com.pambrose.common.email.Email
 import com.pambrose.common.exposed.upsert
-import com.readingbat.common.OAuthProvider
 import com.readingbat.common.User
 import com.readingbat.common.nowInstant
+import com.readingbat.createUser
 import com.readingbat.withTestApp
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -29,11 +28,6 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 class ChallengeProgressServiceTest : StringSpec() {
-  private fun createUser(name: String): User {
-    val tag = System.nanoTime()
-    return User.createOAuthUser(FullName(name), Email("$name-$tag@test.com"), OAuthProvider.GITHUB, "gh-$tag")
-  }
-
   private fun User.record(challengeMd5: String, isCorrect: Boolean) =
     transaction {
       with(UserChallengeInfoTable) {

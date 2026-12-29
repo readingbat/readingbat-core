@@ -105,7 +105,7 @@ internal class ContentLoader(
     mutex.withLock {
       val stored = store?.load()
       if (stored != null) {
-        serve(stored, stored.toContent(newSources(stored.inputs.commits)).also(stored::restoreOldVersions))
+        serve(stored, stored.toContent(newSources(stored.inputs.commits)))
         logger.info { "Restored ${stored.describe()} from the DBMS" }
         checkForChanges()
       } else {
@@ -167,12 +167,12 @@ internal class ContentLoader(
     } else {
       lastFailure = null
       logToShim("The content hasn't changed", logId)
-      keep(unchanged.movedTo(heads), logId)
+      keep(unchanged.movedTo(heads), sources, logId)
     }
   }
 
   /** Goes on serving the content, which is the same when made from [inputs], and adds any answers it lacks. */
-  private suspend fun keep(inputs: BuildInputs, logId: String) {
+  private suspend fun keep(inputs: BuildInputs, sources: ContentSources, logId: String) {
     val current = checkNotNull(snapshot)
     val served = checkNotNull(content)
     val moved = current.copy(inputs = inputs)
@@ -182,7 +182,7 @@ internal class ContentLoader(
 
     // A challenge that is served in its old version already has answers, so its new one is tried in a copy
     val hasOld = moved.challenges.any { it.isMissing() && it.oldVersion != null }
-    val target = if (hasOld) moved.toContent(newSources(inputs.commits)) else served
+    val target = if (hasOld) moved.toContent(sources) else served
     val complete = evaluate(moved, target, logId)
     if (hasOld && complete != moved) serve(complete, target) else snapshot = complete
     if (complete != current) store?.save(complete)
@@ -265,30 +265,27 @@ internal class ContentLoader(
   }
 
   private fun serve(served: ContentSnapshot?, newContent: ReadingBatContent) {
+    served?.restoreOldVersions(newContent)
     serve(newContent)
     content = newContent
     snapshot = served
   }
 
-  /**
-   * Returns [from] with the answers it lacks, by evaluating those challenges in [with], the content made from it. Any
-   * that can't be evaluated get their old versions there.
-   */
+  /** Returns [from] with the answers it lacks, by evaluating those challenges in [with], the content made from it. */
   private suspend fun evaluate(from: ContentSnapshot, with: ReadingBatContent, logId: String = ""): ContentSnapshot {
     val missing = from.challenges.count { it.isMissing() }
+    if (missing == 0) return from
+
     val progress = Progress(missing, logId)
-    val complete =
-      from.mapChallenges {
-        if (it.isMissing()) {
-          val challenge = with[languageType, groupName].findChallenge(it.name)
-          val evaluated = tryToEvaluate(challenge, progress, it.key)
-          it.copy(evaluated = evaluated, oldVersion = it.oldVersion.takeIf { evaluated == null })
-        } else {
-          it
-        }
+    return from.mapChallenges {
+      if (it.isMissing()) {
+        val challenge = with[languageType, groupName].findChallenge(it.name)
+        val evaluated = tryToEvaluate(challenge, progress, it.key)
+        if (evaluated == null) it else it.copy(evaluated = evaluated, oldVersion = null)
+      } else {
+        it
       }
-    complete.restoreOldVersions(with)
-    return complete
+    }
   }
 
   private fun ChallengeSnapshot.isMissing() = evaluated == null && key != null && key !in unevaluable
@@ -310,7 +307,7 @@ internal class ContentLoader(
       .getOrNull()
 
   private fun ContentSnapshot.describe(): String {
-    val old = challenges.count { it.evaluated == null && it.oldVersion != null }
+    val old = challenges.count { it.oldVersion != null }
     return "$evaluatedCount of ${challenges.size} challenges evaluated from ${inputs.commits.joinToString()}" +
       if (old > 0) ", and $old kept in an old version" else ""
   }

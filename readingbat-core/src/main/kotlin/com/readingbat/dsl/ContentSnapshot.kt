@@ -70,15 +70,12 @@ internal data class ContentSnapshot(
     return mapChallenges { if (it.evaluated == null) it.copy(oldVersion = known[idOf(it)]) else it }
   }
 
-  /** Gives the challenges in [content], which was made from this, their old versions where they have no answers. */
+  /** Gives the challenges in [content], which was made from this, their old versions. */
   fun restoreOldVersions(content: ReadingBatContent) {
     for (group in groups) {
       for (challenge in group.challenges) {
-        if (challenge.evaluated == null)
-          challenge.oldVersion?.restoreTo(
-            content[group.languageType, group.groupName].findChallenge(challenge.name),
-            true,
-          )
+        val oldVersion = challenge.oldVersion ?: continue
+        oldVersion.restoreTo(content[group.languageType, group.groupName].findChallenge(challenge.name), isOld = true)
       }
     }
   }
@@ -142,7 +139,8 @@ internal data class GroupSnapshot(
  * @property description the description the DSL gave, if any; [EvaluatedChallenge.description] is the one to show
  * @property key identifies everything the answers depend on, or null if the challenge's file wasn't found
  * @property evaluated the answers, or null if they haven't been computed or couldn't be
- * @property oldVersion what the challenge was before a change that can't be evaluated, or null if there is none
+ * @property oldVersion what the challenge was before a change that can't be evaluated, if anything. Always null if
+ *   [evaluated] isn't
  */
 @Serializable
 internal data class ChallengeSnapshot(

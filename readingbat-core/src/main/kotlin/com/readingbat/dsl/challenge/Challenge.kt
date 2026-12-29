@@ -38,6 +38,7 @@ import com.readingbat.dsl.ReadingBatDslMarker
 import com.readingbat.dsl.RepoRef
 import com.readingbat.dsl.ReturnType
 import com.readingbat.dsl.agentLaunchId
+import com.readingbat.dsl.declaredReturnType
 import com.readingbat.dsl.parse.JavaParse
 import com.readingbat.dsl.parse.JavaParse.convertToScript
 import com.readingbat.dsl.parse.JavaParse.deriveJavaReturnType
@@ -62,7 +63,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Paths
 import java.util.concurrent.ConcurrentHashMap
-import javax.script.ScriptException
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.reflect.typeOf
@@ -151,15 +151,14 @@ sealed class Challenge(
   // directly instead of bridging through runBlocking. The blocking, CPU-bound script eval runs on
   // Dispatchers.IO so it does not block a request-serving dispatcher thread.
   private suspend fun measureParsing(code: String): FunctionInfo {
-    val script = md5Of(languageName, code)
-    failures[script]?.let { error("$this failed earlier, so it isn't run again: $it") }
+    val script = md5Of(languageName, declaredReturnType, code)
+    failures[script]?.let { throw RepeatedFailure("$this failed earlier, so it isn't run again: $it") }
 
     val timer = metrics.challengeParseDuration.labelValues(agentLaunchId(), languageType.toString()).startTimer()
     return try {
-      withContext(Dispatchers.IO) { computeFunctionInfo(code) }
-    } catch (e: ScriptException) {
-      failures[script] = e.message.orEmpty()
-      throw e
+      runCatchingCancellable { withContext(Dispatchers.IO) { computeFunctionInfo(code) } }
+        .onFailure { e -> if (e is Exception) failures[script] = e.message.orEmpty() }
+        .getOrThrow()
     } finally {
       timer.observeDuration()
     }
@@ -170,10 +169,7 @@ sealed class Challenge(
    * is already evaluating it, waits for that one's result instead.
    */
   private suspend fun evaluate(code: String): FunctionInfo =
-    evaluating.withLock {
-      content.functionInfoMap[challengeId]
-        ?: measureParsing(code).also { content.functionInfoMap[challengeId] = it }
-    }
+    evaluating.withLock { content.functionInfoMap.getOrPut(challengeId) { measureParsing(code) } }
 
   /** Gives this challenge the results of an evaluation done earlier, for [functionInfo] to return. */
   internal fun restore(funcInfo: FunctionInfo, evaluatedDescription: String, isOld: Boolean) {
@@ -224,7 +220,10 @@ sealed class Challenge(
   /** Returns [functionInfo], or null if this challenge can't be evaluated. */
   internal suspend fun functionInfoOrNull(): FunctionInfo? =
     runCatchingCancellable { functionInfo() }
-      .onFailure { e -> logger.warn(e) { "$this is unavailable" } }
+      .onFailure { e ->
+        // A repeated failure was logged when it first happened, and pages can ask for this challenge many times
+        if (e is RepeatedFailure) logger.debug { e.message } else logger.warn(e) { "$this is unavailable" }
+      }
       .getOrNull()
 
   internal open fun validate() {
@@ -254,17 +253,19 @@ sealed class Challenge(
 
   override fun toString() = "$languageName $groupName $challengeName"
 
+  private class RepeatedFailure(message: String) : IllegalStateException(message)
+
   companion object {
     internal val logger = KotlinLogging.logger {}
     internal val counter = AtomicInt(0)
     internal const val DESC = "@desc "
 
-    // Why each script that failed or ran out of time did, by its hash. Nothing can stop a script in an endless loop, so
-    // running it again would tie up another thread, and a CPU, until the server exits. These outlast the content, since
-    // a push to some other file doesn't end the loop, and a fix changes the hash.
+    // Why each challenge that failed or ran out of time did, by a hash of its script and return type. Nothing can stop
+    // a script in an endless loop, so running it again would tie up another thread, and a CPU, until the server exits.
+    // These outlast the content, since a push to some other file doesn't end the loop, and a fix changes the hash.
     private val failures = ConcurrentHashMap<String, String>()
 
-    /** Lets scripts that failed run again, in case one only ran out of time because the server was busy. */
+    /** Lets challenges that failed run again, in case one only ran out of time because the server was busy. */
     internal fun forgetFailures() = failures.clear()
 
     internal fun challenge(
