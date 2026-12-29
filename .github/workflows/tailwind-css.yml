@@ -68,6 +68,12 @@ jobs:
             echo "$css is up to date with its source."
             exit 0
           fi
-          echo "::error file=${css}::Generated stylesheet is out of date. Run 'make tw-css' and commit the result."
-          git diff --stat -- "$css"
+          echo "::error file=${css}::Generated stylesheet is out of date. Regenerate it and commit the result."
+          echo "On an Apple silicon Mac, run 'make tw-css'. On Linux, download tailwindcss-linux-x64 $TAILWIND_VERSION from"
+          echo "https://github.com/tailwindlabs/tailwindcss/releases/tag/v$TAILWIND_VERSION and run"
+          echo "  ./gradlew :readingbat-core:tailwindBuild -PtailwindCli=<its absolute path>"
+          # The stylesheet is one long line, so compare it rule by rule. Any word in a Kotlin file that is also the
+          # name of a Tailwind class adds a rule, even one in a comment.
+          echo "The rules that changed:"
+          diff <(git show "HEAD:$css" | tr '}' '\n') <(tr '}' '\n' < "$css") | grep '^[<>]' || true
           exit 1
