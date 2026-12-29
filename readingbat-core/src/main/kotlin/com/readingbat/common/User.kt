@@ -36,7 +36,6 @@ import com.readingbat.common.ClassCodeRepository.removeEnrollee
 import com.readingbat.common.Endpoints.THUMBS_DOWN
 import com.readingbat.common.Endpoints.THUMBS_UP
 import com.readingbat.common.KeyConstants.AUTH_KEY
-import com.readingbat.common.KeyConstants.CHALLENGE_ANSWERS_KEY
 import com.readingbat.common.KeyConstants.CORRECT_ANSWERS_KEY
 import com.readingbat.common.KeyConstants.keyOf
 import com.readingbat.dsl.DataException
@@ -45,7 +44,6 @@ import com.readingbat.dsl.LanguageType.Companion.toLanguageType
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.posts.ChallengeHistory
-import com.readingbat.posts.ChallengeResults
 import com.readingbat.posts.LikeDislike
 import com.readingbat.server.BrowserSessionsTable
 import com.readingbat.server.ChallengeName
@@ -63,7 +61,6 @@ import com.readingbat.server.UserAnswerHistoryTable
 import com.readingbat.server.UserChallengeInfoTable
 import com.readingbat.server.UserSessionsTable
 import com.readingbat.server.UsersTable
-import com.readingbat.server.userAnswerHistoryIndex
 import com.readingbat.server.userSessionIndex
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.html.Entities.nbsp
@@ -402,9 +399,6 @@ class User {
   fun correctAnswersKey(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
     keyOf(CORRECT_ANSWERS_KEY, AUTH_KEY, userId, md5Of(languageName, groupName, challengeName))
 
-  fun challengeAnswersKey(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
-    keyOf(CHALLENGE_ANSWERS_KEY, AUTH_KEY, userId, md5Of(languageName, groupName, challengeName))
-
   fun isNotEnrolled(classCode: ClassCode) = !isEnrolled(classCode)
 
   /** Enrolls this user in the given class, withdrawing from any previously enrolled class. */
@@ -522,50 +516,33 @@ class User {
     emailCache.remove(userId)
   }
 
-  /** Resets the answer history for all invocations of the given challenge, publishing updates if applicable. */
-  suspend fun resetHistory(funcInfo: FunctionInfo, challenge: Challenge, maxHistoryLength: Int) {
-    logger.debug { "Resetting challenge: $challenge" }
-
-    funcInfo.invocations
-      .map { ChallengeResults(invocation = it) }
-      .forEach { result ->
-        // Reset the history of each answer on a per-invocation basis
-        logger.debug { "Resetting invocation: ${result.invocation}" }
-        val history = ChallengeHistory(result.invocation).apply { markUnanswered() }
-        transaction {
-          with(UserAnswerHistoryTable) {
-            upsert(conflictIndex = userAnswerHistoryIndex) { row ->
-              row[userRef] = userDbmsId
-              row[md5] = challenge.md5(result.invocation)
-              row[updated] = nowInstant()
-              row[invocation] = history.invocation.value
-              row[correct] = false
-              row[incorrectAttempts] = 0
-              row[historyJson] = Json.encodeToString(emptyList<String>())
-            }
-          }
+  /**
+   * Deletes this user's answers to [challenge], and clears them from the page of a teacher who is watching it. Finds
+   * them by the invocations saved with them, so the challenge doesn't have to be evaluated.
+   */
+  suspend fun clearHistory(challenge: Challenge, maxHistoryLength: Int) {
+    val cleared =
+      transaction {
+        with(UserAnswerHistoryTable) {
+          val invocations =
+            select(md5, invocation)
+              .where { userRef eq userDbmsId }
+              .map { it[md5] to Invocation(it[invocation]) }
+              .filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
+              .map { (_, invocation) -> invocation }
+          deleteWhere { (userRef eq userDbmsId) and (md5 inList invocations.map { challenge.md5(it) }) }
+          invocations
         }
-
-        if (shouldPublish())
-          funcInfo.challengeMd5.value.also { md5 ->
-            AnswerPublisher.publishAnswers(this@User, md5, maxHistoryLength, false, 0, history)
-            AnswerPublisher.publishLikeDislike(this@User, md5, 0)
-          }
       }
-  }
 
-  /** Deletes the history of this user's answers to [challenge], for when it can't be evaluated. */
-  fun deleteHistory(challenge: Challenge) =
-    transaction {
-      with(UserAnswerHistoryTable) {
-        val answers =
-          select(md5, invocation)
-            .where { userRef eq userDbmsId }
-            .filter { it[md5] == challenge.md5(Invocation(it[invocation])) }
-            .map { it[md5] }
-        deleteWhere { (userRef eq userDbmsId) and (md5 inList answers) }
+    if (shouldPublish()) {
+      val md5 = challenge.md5()
+      for (invocation in cleared) {
+        AnswerPublisher.publishAnswers(this, md5, maxHistoryLength, false, 0, ChallengeHistory(invocation))
       }
+      AnswerPublisher.publishLikeDislike(this, md5, 0)
     }
+  }
 
   /** Returns true if answer updates should be published via WebSocket, based on whether a teacher is actively monitoring. */
   fun shouldPublish(classCode: ClassCode = enrolledClassCode) =

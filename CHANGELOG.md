@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The stylesheet is 18 KB instead of 79 KB**, or 4.5 KB instead of 17 KB compressed. Tailwind looked for class names in every file of the checkout, so words in the docs, the tests, and its own binary became rules that no page uses. It now reads only the Kotlin sources, which name every class the pages use. **If your group or challenge descriptions contain HTML with Tailwind classes, check how they look after upgrading**: a class that no page of ReadingBat's own uses no longer has a rule
 - **A push that breaks a challenge no longer takes it off the site.** The rest of the push goes live, and the broken challenge keeps its old source and answers until a push fixes it, through restarts too. The admin page names the challenges kept in an old version. This needs stored content. A challenge with no old version, such as a new one, has a page that says it is unavailable
+- **"Clear answer history" deletes the answers.** It used to keep a blank answer for each question, even for challenges the student had never tried, so a teacher's group page counted that student as having started them all. The "# that started" number there drops when a student clears their answers
 
 ### Fixed
 

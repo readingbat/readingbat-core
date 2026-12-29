@@ -40,7 +40,6 @@ import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.PLAYGROUND_ROOT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
 import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
@@ -68,7 +67,6 @@ import com.readingbat.common.TwClasses
 import com.readingbat.common.User
 import com.readingbat.common.User.Companion.queryActiveTeachingClassCode
 import com.readingbat.common.WsProtocol
-import com.readingbat.common.challengeAnswersKey
 import com.readingbat.common.correctAnswersKey
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.challenge.Challenge
@@ -671,7 +669,6 @@ internal object ChallengePage {
     val groupName = challenge.groupName
     val challengeName = challenge.challengeName
     val correctAnswersKey = correctAnswersKey(user, languageName, groupName, challengeName)
-    val challengeAnswersKey = challengeAnswersKey(user, languageName, groupName, challengeName)
 
     if (!isDbmsEnabled())
       return
@@ -695,10 +692,6 @@ internal object ChallengePage {
       hiddenInput {
         name = CORRECT_ANSWERS_PARAM
         value = correctAnswersKey
-      }
-      hiddenInput {
-        name = CHALLENGE_ANSWERS_PARAM
-        value = challengeAnswersKey
       }
       submitInput(classes = TwClasses.CLEAR_HISTORY) {
         value = "Clear answer history"

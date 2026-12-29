@@ -20,7 +20,6 @@ package com.readingbat.server
 import com.readingbat.TestData
 import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.CLEAR_GROUP_ANSWERS_ENDPOINT
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
 import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
@@ -67,7 +66,6 @@ class AuthorizationCheckTest : StringSpec() {
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CHALLENGE_NAME_PARAM to "StringArrayTest1",
                       CORRECT_ANSWERS_PARAM to spoofedKey,
-                      CHALLENGE_ANSWERS_PARAM to "",
                     ].formUrlEncode(),
                   )
                 }
@@ -96,7 +94,6 @@ class AuthorizationCheckTest : StringSpec() {
                       LANGUAGE_NAME_PARAM to "Java",
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CORRECT_ANSWERS_PARAM to "[\"$spoofedKey\"]",
-                      CHALLENGE_ANSWERS_PARAM to "[]",
                     ].formUrlEncode(),
                   )
                 }

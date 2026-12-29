@@ -28,7 +28,6 @@ internal object KeyConstants {
   const val AUTH_KEY = "auth"
   const val NO_AUTH_KEY = "noauth"
   const val CORRECT_ANSWERS_KEY = "correct-answers"
-  const val CHALLENGE_ANSWERS_KEY = "challenge-answers"
 
   /** Joins the given key segments into a single composite key string separated by [KEY_SEP]. */
   fun keyOf(vararg keys: Any) = keys.joinToString(KEY_SEP) { it.toString() }
@@ -46,20 +45,3 @@ internal fun correctAnswersKey(
   challengeName: com.readingbat.server.ChallengeName,
 ) =
   user?.correctAnswersKey(languageName, groupName, challengeName) ?: ""
-
-/** Builds the challenge-answers cache key for the given user and challenge path components. */
-internal fun challengeAnswersKey(
-  user: User?,
-  languageName: com.readingbat.server.LanguageName,
-  groupName: com.readingbat.server.GroupName,
-  challengeName: com.readingbat.server.ChallengeName,
-) =
-  user?.challengeAnswersKey(languageName, groupName, challengeName) ?: ""
-
-internal fun challengeAnswersKey(user: User?, challenge: com.readingbat.dsl.challenge.Challenge) =
-  challengeAnswersKey(
-    user,
-    challenge.languageType.languageName,
-    challenge.groupName,
-    challenge.challengeName,
-  )

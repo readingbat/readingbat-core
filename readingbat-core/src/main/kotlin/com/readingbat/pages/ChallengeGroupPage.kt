@@ -28,7 +28,6 @@ import com.readingbat.common.Endpoints.CHALLENGE_ROOT
 import com.readingbat.common.Endpoints.CLEAR_GROUP_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
@@ -40,7 +39,6 @@ import com.readingbat.common.TwClasses
 import com.readingbat.common.User
 import com.readingbat.common.User.Companion.queryActiveTeachingClassCode
 import com.readingbat.common.WsProtocol
-import com.readingbat.common.challengeAnswersKey
 import com.readingbat.common.correctAnswersKey
 import com.readingbat.dsl.ChallengeGroup
 import com.readingbat.dsl.ReadingBatContent
@@ -233,7 +231,6 @@ internal object ChallengeGroupPage {
     challenges: List<Challenge>,
   ) {
     val correctAnswersKeys = challenges.map { correctAnswersKey(user, it) }
-    val challengeAnswerKeys = challenges.map { challengeAnswersKey(user, it) }
 
     p {
       form(classes = "m-0") {
@@ -251,10 +248,6 @@ internal object ChallengeGroupPage {
         hiddenInput {
           name = CORRECT_ANSWERS_PARAM
           value = Json.encodeToString(correctAnswersKeys)
-        }
-        hiddenInput {
-          name = CHALLENGE_ANSWERS_PARAM
-          value = Json.encodeToString(challengeAnswerKeys)
         }
         submitInput(classes = TwClasses.CLEAR_HISTORY) {
           value = "Clear answer history"

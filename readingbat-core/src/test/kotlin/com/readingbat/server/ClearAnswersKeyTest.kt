@@ -19,7 +19,6 @@ package com.readingbat.server
 
 import com.readingbat.TestData
 import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
 import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
@@ -40,13 +39,13 @@ import io.ktor.http.HttpStatusCode.Companion.Found
 import io.ktor.http.formUrlEncode
 import io.ktor.server.testing.testApplication
 
-class DeleteFromTableTest : StringSpec() {
+class ClearAnswersKeyTest : StringSpec() {
   init {
     afterEach {
       Property.IS_PRODUCTION.setProperty("false")
     }
 
-    "Both delete paths redirect correctly when both keys are provided" {
+    "Clearing answers redirects when the key is another user's" {
       initTestProperties()
 
       TestData.readTestContent()
@@ -56,8 +55,6 @@ class DeleteFromTableTest : StringSpec() {
 
             val correctKey =
               "correct${KEY_SEP}${AUTH_KEY}${KEY_SEP}some-user${KEY_SEP}md5-1"
-            val challengeKey =
-              "challenge${KEY_SEP}${AUTH_KEY}${KEY_SEP}some-user${KEY_SEP}md5-2"
             val response =
               client.config { followRedirects = false }
                 .post(CLEAR_CHALLENGE_ANSWERS_ENDPOINT) {
@@ -68,7 +65,6 @@ class DeleteFromTableTest : StringSpec() {
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CHALLENGE_NAME_PARAM to "StringArrayTest1",
                       CORRECT_ANSWERS_PARAM to correctKey,
-                      CHALLENGE_ANSWERS_PARAM to challengeKey,
                     ].formUrlEncode(),
                   )
                 }
@@ -77,7 +73,7 @@ class DeleteFromTableTest : StringSpec() {
         }
     }
 
-    "Delete paths handle empty keys gracefully" {
+    "Clearing answers redirects when the key is empty" {
       initTestProperties()
 
       TestData.readTestContent()
@@ -95,7 +91,6 @@ class DeleteFromTableTest : StringSpec() {
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CHALLENGE_NAME_PARAM to "StringArrayTest1",
                       CORRECT_ANSWERS_PARAM to "",
-                      CHALLENGE_ANSWERS_PARAM to "",
                     ].formUrlEncode(),
                   )
                 }
@@ -104,7 +99,7 @@ class DeleteFromTableTest : StringSpec() {
         }
     }
 
-    "Delete paths handle malformed keys without crashing" {
+    "Clearing answers redirects when the key is malformed" {
       initTestProperties()
 
       TestData.readTestContent()
@@ -122,7 +117,6 @@ class DeleteFromTableTest : StringSpec() {
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CHALLENGE_NAME_PARAM to "StringArrayTest1",
                       CORRECT_ANSWERS_PARAM to "malformed-key-no-separators",
-                      CHALLENGE_ANSWERS_PARAM to "also-malformed",
                     ].formUrlEncode(),
                   )
                 }

@@ -29,13 +29,14 @@ import com.readingbat.common.Endpoints.CHALLENGE_GROUP_ENDPOINT
 import com.readingbat.common.Endpoints.CHALLENGE_ROOT
 import com.readingbat.common.Endpoints.CHECK_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.CLASS_SUMMARY_ENDPOINT
+import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.CLEAR_GROUP_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.PLAYGROUND_ROOT
 import com.readingbat.common.Endpoints.STUDENT_SUMMARY_ENDPOINT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
 import com.readingbat.common.Endpoints.studentSummaryEndpoint
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
+import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
 import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
@@ -51,10 +52,14 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.server.GroupName
+import com.readingbat.server.ws.ChallengeWs.classTargetName
+import com.readingbat.server.ws.ChallengeWs.singleServerWsFlow
+import com.readingbat.server.ws.PubSubCommandsWs.PubSubTopic
 import com.readingbat.withBrowser
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -67,15 +72,22 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.http.parameters
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration.Companion.seconds
 
-/** Tests what works without a challenge that can't be evaluated and has no old version to show. */
+/** Tests what works without a challenge that can't be evaluated and has no old version, and clearing answers. */
 class UnavailableChallengeTest : StringSpec() {
   private val working = GitHubTestContent.create()
 
@@ -145,7 +157,18 @@ class UnavailableChallengeTest : StringSpec() {
         append(LANGUAGE_NAME_PARAM, Java.languageName.value)
         append(GROUP_NAME_PARAM, GROUP_NAME)
         append(CORRECT_ANSWERS_PARAM, "[]")
-        append(CHALLENGE_ANSWERS_PARAM, "[]")
+      },
+    ).headers["Location"].orEmpty()
+
+  /** Clears the answers to [challenge], and returns where that leads. */
+  private suspend fun HttpClient.clearAnswers(challenge: Challenge) =
+    submitForm(
+      CLEAR_CHALLENGE_ANSWERS_ENDPOINT,
+      parameters {
+        append(LANGUAGE_NAME_PARAM, challenge.languageName.value)
+        append(GROUP_NAME_PARAM, challenge.groupName.value)
+        append(CHALLENGE_NAME_PARAM, challenge.challengeName.value)
+        append(CORRECT_ANSWERS_PARAM, "")
       },
     ).headers["Location"].orEmpty()
 
@@ -232,18 +255,65 @@ class UnavailableChallengeTest : StringSpec() {
       }
     }
 
-    "clearing a group's answers clears the ones to it too" {
+    "clearing a group's answers deletes them all, and no others" {
       with(Classroom()) {
         student.results(brokenChallenge) shouldContainExactly [YES, YES, NO]
         student.results(otherChallenge) shouldContainExactly [YES, YES, NO]
 
-        withBrowser(broken, student) {
-          clearGroupAnswers() shouldContain "Answers+cleared"
-        }
+        withBrowser(broken, student) { clearGroupAnswers() shouldContain "Answers+cleared" }
 
-        student.results(otherChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
         student.results(brokenChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
+        student.results(otherChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
         student.results(otherGroupChallenge).first() shouldBe YES
+        student.invocations() shouldHaveSize otherGroupChallenge.functionInfo().invocationCount
+      }
+    }
+
+    "clearing the answers to it deletes only those" {
+      with(Classroom()) {
+        withBrowser(broken, student) { clearAnswers(brokenChallenge) shouldContain "Answers+cleared" }
+
+        student.results(brokenChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
+        student.results(otherChallenge) shouldContainExactly [YES, YES, NO]
+      }
+    }
+
+    "a teacher sees a student who cleared a group's answers as one who never started it" {
+      with(Classroom()) {
+        withBrowser(working, student) { clearGroupAnswers() }
+
+        withBrowser(working, teacher, classCode) {
+          val updates = liveUpdates("$CHALLENGE_GROUP_ENDPOINT/java/$GROUP/$classCode")
+          // The number of questions, and then of students who started
+          updates.map { it.getValue(WsProtocol.MSG_FIELD).jsonPrimitive.content.trim().take(6) } shouldContainExactly
+            ["(3 | 0", "(3 | 0", "(4 | 0"]
+        }
+      }
+    }
+
+    "a teacher who is watching a challenge sees its answers cleared" {
+      with(Classroom()) {
+        withBrowser(working, teacher, classCode) {}
+        val target = classTargetName(classCode, otherChallenge.md5())
+
+        coroutineScope {
+          val updates =
+            async(start = CoroutineStart.UNDISPATCHED) {
+              withTimeout(30.seconds) { singleServerWsFlow.filter { it.target == target }.take(4).toList() }
+            }
+          withBrowser(working, student) { clearAnswers(otherChallenge) }
+
+          val (answers, likes) = updates.await().partition { it.pubSubTopic == PubSubTopic.USER_ANSWERS }
+          answers
+            .map { Json.parseToJsonElement(it.jsonArgs).jsonObject.getValue(WsProtocol.HISTORY_FIELD).jsonObject }
+            .map {
+              it.getValue(WsProtocol.INVOCATION_FIELD).jsonPrimitive.content to it.getValue(WsProtocol.ANSWERS_FIELD)
+            }
+            .shouldContainExactlyInAnyOrder(
+              otherChallenge.functionInfo().invocations.map { it.value to JsonPrimitive("") },
+            )
+          likes shouldHaveSize 1
+        }
       }
     }
   }
