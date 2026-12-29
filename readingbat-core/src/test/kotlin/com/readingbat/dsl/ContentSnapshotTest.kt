@@ -193,8 +193,7 @@ class ContentSnapshotTest : StringSpec() {
 
     "a challenge whose file is missing has no key" {
       val files = GitHubTestContent.files.filterKeys { "float_test" !in it }
-      val reader = FakeRepoReader().apply { push(GitHubTestContent.repo, "sha1", files) }
-      GitHubTestContent.create(GitHubTestContent.sources(reader)).snapshot().groups
+      GitHubTestContent.create(GitHubTestContent.sources(GitHubTestContent.reader(files))).snapshot().groups
         .flatMap { it.challenges }.single { it.name == "float_test" }.key.shouldBeNull()
     }
 

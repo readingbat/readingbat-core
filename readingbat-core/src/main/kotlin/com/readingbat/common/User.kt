@@ -24,7 +24,6 @@ import com.pambrose.common.exposed.get
 import com.pambrose.common.exposed.readonlyTx
 import com.pambrose.common.exposed.upsert
 import com.pambrose.common.util.maxLength
-import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.randomId
 import com.readingbat.common.ClassCode.Companion.DISABLED_CLASS_CODE
 import com.readingbat.common.ClassCodeRepository.addEnrollee
@@ -35,35 +34,26 @@ import com.readingbat.common.ClassCodeRepository.isValid
 import com.readingbat.common.ClassCodeRepository.removeEnrollee
 import com.readingbat.common.Endpoints.THUMBS_DOWN
 import com.readingbat.common.Endpoints.THUMBS_UP
-import com.readingbat.common.KeyConstants.AUTH_KEY
-import com.readingbat.common.KeyConstants.CHALLENGE_ANSWERS_KEY
-import com.readingbat.common.KeyConstants.CORRECT_ANSWERS_KEY
-import com.readingbat.common.KeyConstants.keyOf
 import com.readingbat.dsl.DataException
 import com.readingbat.dsl.LanguageType.Companion.defaultLanguageType
 import com.readingbat.dsl.LanguageType.Companion.toLanguageType
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.posts.ChallengeHistory
-import com.readingbat.posts.ChallengeResults
 import com.readingbat.posts.LikeDislike
 import com.readingbat.server.BrowserSessionsTable
-import com.readingbat.server.ChallengeName
 import com.readingbat.server.ClassesTable
 import com.readingbat.server.EnrolleesTable
 import com.readingbat.server.FullName
 import com.readingbat.server.FullName.Companion.EMPTY_FULLNAME
 import com.readingbat.server.FullName.Companion.UNKNOWN_FULLNAME
-import com.readingbat.server.GroupName
 import com.readingbat.server.Invocation
-import com.readingbat.server.LanguageName
 import com.readingbat.server.OAuthLinksTable
 import com.readingbat.server.ReadingBatServer.adminUsers
 import com.readingbat.server.UserAnswerHistoryTable
 import com.readingbat.server.UserChallengeInfoTable
 import com.readingbat.server.UserSessionsTable
 import com.readingbat.server.UsersTable
-import com.readingbat.server.userAnswerHistoryIndex
 import com.readingbat.server.userSessionIndex
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.html.Entities.nbsp
@@ -399,12 +389,6 @@ class User {
         .single()[count].also { logger.debug { "isEnrolled() returned $it for $classCode" } } > 0
     }
 
-  fun correctAnswersKey(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
-    keyOf(CORRECT_ANSWERS_KEY, AUTH_KEY, userId, md5Of(languageName, groupName, challengeName))
-
-  fun challengeAnswersKey(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
-    keyOf(CHALLENGE_ANSWERS_KEY, AUTH_KEY, userId, md5Of(languageName, groupName, challengeName))
-
   fun isNotEnrolled(classCode: ClassCode) = !isEnrolled(classCode)
 
   /** Enrolls this user in the given class, withdrawing from any previously enrolled class. */
@@ -522,36 +506,42 @@ class User {
     emailCache.remove(userId)
   }
 
-  /** Resets the answer history for all invocations of the given challenge, publishing updates if applicable. */
-  suspend fun resetHistory(funcInfo: FunctionInfo, challenge: Challenge, maxHistoryLength: Int) {
-    logger.debug { "Resetting challenge: $challenge" }
-
-    funcInfo.invocations
-      .map { ChallengeResults(invocation = it) }
-      .forEach { result ->
-        // Reset the history of each answer on a per-invocation basis
-        logger.debug { "Resetting invocation: ${result.invocation}" }
-        val history = ChallengeHistory(result.invocation).apply { markUnanswered() }
-        transaction {
-          with(UserAnswerHistoryTable) {
-            upsert(conflictIndex = userAnswerHistoryIndex) { row ->
-              row[userRef] = userDbmsId
-              row[md5] = challenge.md5(result.invocation)
-              row[updated] = nowInstant()
-              row[invocation] = history.invocation.value
-              row[correct] = false
-              row[incorrectAttempts] = 0
-              row[historyJson] = Json.encodeToString(emptyList<String>())
-            }
-          }
+  /**
+   * Deletes this user's answers to [challenges], with their check marks and likes, and clears them from the page of a
+   * teacher who is watching. Finds the answers by the invocations saved with them, so that no challenge has to be
+   * evaluated.
+   */
+  suspend fun clearAnswers(challenges: List<Challenge>) {
+    val cleared =
+      transaction {
+        with(UserChallengeInfoTable) {
+          deleteWhere { (userRef eq userDbmsId) and (md5 inList challenges.map { it.md5() }) }
         }
 
-        if (shouldPublish())
-          funcInfo.challengeMd5.value.also { md5 ->
-            AnswerPublisher.publishAnswers(this@User, md5, maxHistoryLength, false, 0, history)
-            AnswerPublisher.publishLikeDislike(this@User, md5, 0)
-          }
+        with(UserAnswerHistoryTable) {
+          val saved =
+            select(md5, invocation)
+              .where { userRef eq userDbmsId }
+              .associate { it[md5] to Invocation(it[invocation]) }
+          val answers =
+            challenges.associateWith { challenge ->
+              saved.filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
+            }
+          deleteWhere { (userRef eq userDbmsId) and (md5 inList answers.values.flatMap { it.keys }) }
+          answers.mapValues { (_, found) -> found.values }
+        }
       }
+
+    if (shouldPublish()) {
+      for ((challenge, invocations) in cleared) {
+        val md5 = challenge.md5()
+        for (invocation in invocations) {
+          // The history is empty, so its maximum length doesn't matter
+          AnswerPublisher.publishAnswers(this, md5, 0, false, 0, ChallengeHistory(invocation))
+        }
+        AnswerPublisher.publishLikeDislike(this, md5, 0)
+      }
+    }
   }
 
   /** Returns true if answer updates should be published via WebSocket, based on whether a teacher is actively monitoring. */

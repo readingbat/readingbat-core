@@ -25,12 +25,15 @@ import com.readingbat.common.User
 import com.readingbat.common.User.Companion.toUser
 import com.readingbat.common.UserPrincipal
 import com.readingbat.dsl.ReadingBatContent
+import com.readingbat.dsl.ReturnType.FloatType
+import com.readingbat.dsl.readingBatContent
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.kotest.TestSupport.testModule
 import com.readingbat.server.FullName
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.get
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -73,7 +76,10 @@ fun withBrowser(
       call.respondText("ok")
     }
   }
-  createClient { install(HttpCookies) }.apply {
+  createClient {
+    install(HttpCookies)
+    install(WebSockets)
+  }.apply {
     get("/probe/login")
     block()
   }
@@ -84,3 +90,16 @@ fun createUser(name: String): User {
   val tag = System.nanoTime()
   return User.createOAuthUser(FullName(name), Email("$name-$tag@test.com"), OAuthProvider.GITHUB, "gh-$tag")
 }
+
+/** Content with Python groups of these names and sizes, whose challenges have no source files. */
+fun pythonContent(sizes: List<Pair<String, Int>>): ReadingBatContent =
+  readingBatContent {
+    python {
+      for ((group, size) in sizes) {
+        group(group) {
+          packageName = "testcontent"
+          repeat(size) { i -> challenge("challenge_$i") { returnType = FloatType } }
+        }
+      }
+    }
+  }

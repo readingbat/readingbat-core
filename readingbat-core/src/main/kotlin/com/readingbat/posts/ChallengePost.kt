@@ -31,20 +31,15 @@ import com.readingbat.common.Constants.LIKE_DESC
 import com.readingbat.common.Constants.MSG
 import com.readingbat.common.Constants.RESP
 import com.readingbat.common.Endpoints.CHALLENGE_ROOT
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
-import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
 import com.readingbat.common.FunctionInfo
-import com.readingbat.common.KeyConstants.AUTH_KEY
-import com.readingbat.common.KeyConstants.KEY_SEP
 import com.readingbat.common.ParameterIds.DISLIKE_CLEAR
 import com.readingbat.common.ParameterIds.DISLIKE_COLOR
 import com.readingbat.common.ParameterIds.LIKE_CLEAR
 import com.readingbat.common.ParameterIds.LIKE_COLOR
 import com.readingbat.common.User
-import com.readingbat.common.User.Companion.fetchUserDbmsIdFromCache
 import com.readingbat.common.WsProtocol
 import com.readingbat.common.nowInstant
 import com.readingbat.dsl.ReadingBatContent
@@ -77,11 +72,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonArray
 import kotlinx.serialization.json.buildJsonArray
-import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.and
-import org.jetbrains.exposed.v1.core.dao.id.LongIdTable
-import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 
 internal data class StudentInfo(val studentId: String, val firstName: String, val lastName: String)
@@ -242,62 +233,6 @@ internal object ChallengePost {
     call.respondText(answerMapping.toString(), ContentType.Application.Json)
   }
 
-  private fun deleteFromTable(
-    table: LongIdTable,
-    userRefCol: Column<Long>,
-    md5Col: Column<String>,
-    type: String,
-    id: String,
-    md5Val: String,
-  ) = when (type) {
-    AUTH_KEY -> {
-      transaction {
-        table.deleteWhere { (userRefCol eq fetchUserDbmsIdFromCache(id)) and (md5Col eq md5Val) }
-      }
-    }
-
-    else -> {
-      error("Invalid type: $type")
-    }
-  }
-
-  private fun deleteChallengeInfo(type: String, id: String, md5Val: String) =
-    deleteFromTable(
-      UserChallengeInfoTable,
-      UserChallengeInfoTable.userRef,
-      UserChallengeInfoTable.md5,
-      type,
-      id,
-      md5Val,
-    )
-
-  private fun deleteAnswerHistory(type: String, id: String, md5Val: String) =
-    deleteFromTable(
-      UserAnswerHistoryTable,
-      UserAnswerHistoryTable.userRef,
-      UserAnswerHistoryTable.md5,
-      type,
-      id,
-      md5Val,
-    )
-
-  private fun splitKeyAndDelete(key: String, label: String, user: User?, action: (String, String, String) -> Int) {
-    if (key.isNotEmpty()) {
-      val parts = key.split(KEY_SEP)
-      if (parts.size >= 4) {
-        val keyUserId = parts[2]
-        if (user == null || user.userId != keyUserId) {
-          logger.warn { "Authorization mismatch for $label: key userId=$keyUserId does not match authenticated user" }
-          return
-        }
-        action(parts[1], keyUserId, parts[3])
-          .also { logger.info { "Deleted $it $label for $key" } }
-      } else {
-        logger.warn { "Malformed $label: $key" }
-      }
-    }
-  }
-
   /** Clears the answer history for a single challenge and redirects back to the challenge page. */
   suspend fun RoutingContext.clearChallengeAnswers(content: ReadingBatContent, user: User?): PageResult {
     val params = call.receiveParameters()
@@ -306,18 +241,10 @@ internal object ChallengePost {
     val groupName = params.getGroupName(GROUP_NAME_PARAM)
     val challengeName = params.getChallengeName(CHALLENGE_NAME_PARAM)
 
-    val correctAnswersKey = params[CORRECT_ANSWERS_PARAM] ?: ""
-    val challengeAnswersKey = params[CHALLENGE_ANSWERS_PARAM] ?: ""
-
     val challenge = content[languageName, groupName, challengeName]
-    val funcInfo = challenge.functionInfo()
     val path = pathOf(CHALLENGE_ROOT, languageName, groupName, challengeName)
 
-    // Clears answer history
-    splitKeyAndDelete(correctAnswersKey, "correctAnswers", user, ::deleteChallengeInfo)
-    splitKeyAndDelete(challengeAnswersKey, "challengeAnswers", user, ::deleteAnswerHistory)
-
-    user?.resetHistory(funcInfo, challenge, content.maxHistoryLength)
+    user?.clearAnswers([challenge])
 
     return PageResult.Redirect("$path?$MSG=${"Answers cleared".encode()}")
   }
@@ -329,27 +256,12 @@ internal object ChallengePost {
     val languageName = parameters.getLanguageName(LANGUAGE_NAME_PARAM)
     val groupName = parameters.getGroupName(GROUP_NAME_PARAM)
 
-    val correctJson = parameters[CORRECT_ANSWERS_PARAM] ?: ""
-    val challengeJson = parameters[CHALLENGE_ANSWERS_PARAM] ?: ""
-
-    val correctAnswersKeys = Json.decodeFromString<List<String>>(correctJson)
-    val challengeAnswersKeys = Json.decodeFromString<List<String>>(challengeJson)
-
     val path = pathOf(CHALLENGE_ROOT, languageName, groupName)
 
     if (!isDbmsEnabled())
       return PageResult.Redirect("$path?$MSG=${"Database not enabled"}")
 
-    correctAnswersKeys.forEach { splitKeyAndDelete(it, "correctAnswers", user, ::deleteChallengeInfo) }
-    challengeAnswersKeys.forEach { splitKeyAndDelete(it, "challengeAnswers", user, ::deleteAnswerHistory) }
-
-    if (user != null) {
-      content.findGroup(languageName, groupName).challenges
-        .forEach { challenge ->
-          logger.info { "Clearing answers for challengeName ${challenge.challengeName}" }
-          challenge.functionInfoOrNull()?.let { user.resetHistory(it, challenge, content.maxHistoryLength) }
-        }
-    }
+    user?.clearAnswers(content.findGroup(languageName, groupName).challenges)
 
     return PageResult.Redirect("$path?$MSG=${"Answers cleared".encode()}")
   }

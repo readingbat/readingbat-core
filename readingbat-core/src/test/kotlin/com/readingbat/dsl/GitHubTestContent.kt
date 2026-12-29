@@ -43,8 +43,8 @@ internal object GitHubTestContent {
   /** Returns these files with what [change] makes of the one at [path]. */
   fun Map<String, String>.edit(path: String, change: (String) -> String) = this + (path to change(getValue(path)))
 
-  /** A reader whose only repo is at commit `sha1`. */
-  fun reader() = FakeRepoReader().apply { push(repo, "sha1", files) }
+  /** A reader whose only repo is at commit `sha1`, where it has [files]. */
+  fun reader(files: Map<String, String> = this.files) = FakeRepoReader().apply { push(repo, "sha1", files) }
 
   fun sources(reader: RepoReader = reader()) = ContentSources(reader, pinned = true)
 

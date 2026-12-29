@@ -40,9 +40,7 @@ import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.PLAYGROUND_ROOT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
-import com.readingbat.common.FormFields.CHALLENGE_ANSWERS_PARAM
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
-import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
 import com.readingbat.common.FunctionInfo
@@ -68,8 +66,6 @@ import com.readingbat.common.TwClasses
 import com.readingbat.common.User
 import com.readingbat.common.User.Companion.queryActiveTeachingClassCode
 import com.readingbat.common.WsProtocol
-import com.readingbat.common.challengeAnswersKey
-import com.readingbat.common.correctAnswersKey
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
@@ -77,10 +73,11 @@ import com.readingbat.pages.ChallengePage.enableWebSockets
 import com.readingbat.pages.PageUtils.addLink
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
+import com.readingbat.pages.PageUtils.challengeHeading
 import com.readingbat.pages.PageUtils.enrolleesDesc
-import com.readingbat.pages.PageUtils.groupLink
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
+import com.readingbat.pages.PageUtils.nextPrevChance
 import com.readingbat.pages.PageUtils.rawHtml
 import com.readingbat.pages.UnavailableChallengePage.unavailableChallengePage
 import com.readingbat.pages.js.CheckAnswersJs.checkAnswersScript
@@ -105,7 +102,6 @@ import kotlinx.html.code
 import kotlinx.html.div
 import kotlinx.html.emptyMap
 import kotlinx.html.form
-import kotlinx.html.h2
 import kotlinx.html.h3
 import kotlinx.html.head
 import kotlinx.html.hiddenInput
@@ -215,20 +211,8 @@ internal object ChallengePage {
 
   private fun BODY.displayChallenge(challenge: Challenge, funcInfo: FunctionInfo) {
     val languageName = challenge.languageType.languageName
-    val groupName = challenge.groupName
-    val challengeName = challenge.challengeName
-    val challengeGroup = challenge.challengeGroup
-    val challenges = challenge.challengeGroup.challenges
 
-    h2(classes = "mb-1") {
-      this@displayChallenge.groupLink(challenge)
-      +challengeName.value
-    }
-
-    span(classes = "pl-5") {
-      val pos = challengeGroup.indexOf(challengeName)
-      this@displayChallenge.nextPrevChance(pos, challenges, true)
-    }
+    challengeHeading(challenge)
 
     if (challenge.description.isNotBlank())
       div(classes = TwClasses.CHALLENGE_DESC) { rawHtml(challenge.parsedDescription) }
@@ -240,12 +224,6 @@ internal object ChallengePage {
         }
       }
     }
-  }
-
-  // Make sure we do not return the same challenge on a chance click
-  private fun Int.chance(current: Int): Int {
-    if (this == 1) return 0
-    return (0 until this).filter { it != current }.random()
   }
 
   private fun BODY.displayQuestions(
@@ -337,7 +315,7 @@ internal object ChallengePage {
       this@displayQuestions.processAnswers(funcInfo, challenge)
       this@displayQuestions.likeDislike(user, challenge)
       this@displayQuestions.otherLinks(challenge)
-      this@displayQuestions.clearChallengeAnswerHistoryOption(user, challenge)
+      this@displayQuestions.clearChallengeAnswerHistoryOption(challenge)
     }
 
   private fun BODY.enableWebSockets(classCode: ClassCode, challengeMd5: ChallengeMd5) {
@@ -565,13 +543,9 @@ internal object ChallengePage {
           }
 
           td {
-            val challengeName = challenge.challengeName
-            val challengeGroup = challenge.challengeGroup
-            val pos = challengeGroup.indexOf(challengeName)
-
             span(classes = "hidden") {
               id = NEXTPREVCHANCE_ID
-              this@processAnswers.nextPrevChance(pos, challengeGroup.challenges, false)
+              this@processAnswers.nextPrevChance(challenge, false)
             }
           }
 
@@ -584,44 +558,6 @@ internal object ChallengePage {
             span(classes = TwClasses.SUCCESS) { id = SUCCESS_ID }
           }
         }
-      }
-    }
-  }
-
-  private fun BODY.nextPrevChance(pos: Int, challenges: List<Challenge>, includePrev: Boolean) {
-    if (includePrev) {
-      val prevLabel = "prev"
-      if (pos == 0) {
-        +prevLabel
-      } else {
-        a {
-          href = "./${challenges[pos - 1].challengeName.value}"
-          +prevLabel
-        }
-      }
-
-      rawHtml("${nbsp.text} | ${nbsp.text}")
-    }
-
-    val nextLabel = "next"
-    if (pos == challenges.size - 1) {
-      +nextLabel
-    } else {
-      a {
-        href = "./${challenges[pos + 1].challengeName.value}"
-        +nextLabel
-      }
-    }
-
-    rawHtml("${nbsp.text} | ${nbsp.text}")
-
-    val chanceLabel = "chance"
-    if (challenges.size == 1) {
-      +chanceLabel
-    } else {
-      a {
-        href = "./${challenges[challenges.size.chance(pos)].challengeName.value}"
-        +chanceLabel
       }
     }
   }
@@ -723,15 +659,10 @@ internal object ChallengePage {
     }
   }
 
-  private fun BODY.clearChallengeAnswerHistoryOption(
-    user: User?,
-    challenge: Challenge,
-  ) {
+  private fun BODY.clearChallengeAnswerHistoryOption(challenge: Challenge) {
     val languageName = challenge.languageType.languageName
     val groupName = challenge.groupName
     val challengeName = challenge.challengeName
-    val correctAnswersKey = correctAnswersKey(user, languageName, groupName, challengeName)
-    val challengeAnswersKey = challengeAnswersKey(user, languageName, groupName, challengeName)
 
     if (!isDbmsEnabled())
       return
@@ -751,14 +682,6 @@ internal object ChallengePage {
       hiddenInput {
         name = CHALLENGE_NAME_PARAM
         value = challengeName.value
-      }
-      hiddenInput {
-        name = CORRECT_ANSWERS_PARAM
-        value = correctAnswersKey
-      }
-      hiddenInput {
-        name = CHALLENGE_ANSWERS_PARAM
-        value = challengeAnswersKey
       }
       submitInput(classes = TwClasses.CLEAR_HISTORY) {
         value = "Clear answer history"

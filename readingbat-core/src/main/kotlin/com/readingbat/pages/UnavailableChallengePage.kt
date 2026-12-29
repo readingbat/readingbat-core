@@ -26,12 +26,11 @@ import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
-import com.readingbat.pages.PageUtils.groupLink
+import com.readingbat.pages.PageUtils.challengeHeading
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
 import kotlinx.html.body
 import kotlinx.html.div
-import kotlinx.html.h2
 import kotlinx.html.head
 import kotlinx.html.html
 import kotlinx.html.p
@@ -46,18 +45,14 @@ internal object UnavailableChallengePage {
       .html {
         val languageName = challenge.languageName
         val groupName = challenge.groupName
-        val challengeName = challenge.challengeName
-        val loginPath = pathOf(CHALLENGE_ROOT, languageName, groupName, challengeName)
+        val loginPath = pathOf(CHALLENGE_ROOT, challenge.path)
 
         head { headDefault() }
 
         body {
           bodyHeader(content, user, challenge.languageType, loginPath, false, queryActiveTeachingClassCode(user))
 
-          h2 {
-            this@body.groupLink(challenge)
-            +challengeName.value
-          }
+          challengeHeading(challenge)
 
           div(classes = TwClasses.INDENT_1EM) {
             p { +"This challenge is unavailable right now. Please try another one, or come back to it later." }

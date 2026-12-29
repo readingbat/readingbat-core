@@ -10,10 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The stylesheet is 18 KB instead of 79 KB**, or 4.5 KB instead of 17 KB compressed. Tailwind looked for class names in every file of the checkout, so words in the docs, the tests, and its own binary became rules that no page uses. It now reads only the Kotlin sources, which name every class the pages use. **If your group or challenge descriptions contain HTML with Tailwind classes, check how they look after upgrading**: a class that no page of ReadingBat's own uses no longer has a rule
 - **A push that breaks a challenge no longer takes it off the site.** The rest of the push goes live, and the broken challenge keeps its old source and answers until a push fixes it, through restarts too. The admin page names the challenges kept in an old version. This needs stored content. A challenge with no old version, such as a new one, has a page that says it is unavailable
+- **"Clear answer history" deletes the answers.** It used to keep a blank answer for each question, even for challenges the student had never tried, so a teacher's group page counted that student as having started them all
+- **"# that started" on a teacher's group page counts only students who have given an answer.** It also counted those who left every box empty, or who had cleared their answers. "Avg correct" is the average over the students who started, so it can go up
 
 ### Fixed
 
-- **One challenge that can't be evaluated no longer breaks other pages.** The student summary for its language, the class summary for its group, their live updates, and "Clear answers" for its group all failed with it. They now leave its answers out
+- **One challenge that can't be evaluated no longer breaks other pages.** The student summary for its language, the class summary for its group, their live updates, and "Clear answers" for its group all failed with it. The summaries now leave its answers out, and clearing the group's answers clears them too
+- **A teacher's group page, class summary and student summary no longer miss their last update on a busy server.** The server could close the connection before it had sent everything, which left the last challenge without its numbers
 - **A challenge whose script fails or never ends is run once, not on every visit.** A script in an endless loop can't be stopped, and each visit to its challenge started another, which used a CPU until the server exited. The server now remembers the failure until the challenge's source changes or "Reset ReadingBat Content" is used, and visitors who open a challenge at the same time share one evaluation. The first script still runs until the server exits
 - **The new `challenge_evaluation_failed_count` metric counts challenges the server couldn't evaluate** after loading content. They were only logged, and `content_build_failed_count` doesn't include them
 

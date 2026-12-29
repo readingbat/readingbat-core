@@ -35,16 +35,14 @@ import com.readingbat.server.ServerUtils.fetchUser
 import com.readingbat.server.ws.WsCommon.CLASS_CODE
 import com.readingbat.server.ws.WsCommon.GROUP_NAME
 import com.readingbat.server.ws.WsCommon.LANGUAGE_NAME
-import com.readingbat.server.ws.WsCommon.closeChannels
+import com.readingbat.server.ws.WsCommon.closeAfterSending
 import com.readingbat.server.ws.WsCommon.rejectInvalidWsRequest
 import com.readingbat.server.ws.WsCommon.validateContext
 import com.readingbat.utils.toJson
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.server.routing.Routing
 import io.ktor.server.websocket.webSocket
-import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
-import io.ktor.websocket.close
 import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.serialization.SerialName
@@ -166,9 +164,7 @@ internal object ClassSummaryWs {
       } catch (e: InvalidRequestException) {
         rejectInvalidWsRequest("/websocket_class_summary", e)
       } finally {
-        // In case exited early
-        closeChannels()
-        close(CloseReason(CloseReason.Codes.GOING_AWAY, "Client disconnected"))
+        closeAfterSending()
         metrics.wsClassSummaryGauge.labelValues(agentLaunchId()).dec()
         logger.debug { "Closed class summary websocket" }
       }

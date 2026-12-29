@@ -1,0 +1,31 @@
+/*
+ * Copyright © 2026 Paul Ambrose (pambrose@mac.com)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *       http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ */
+
+package com.readingbat.common
+
+/**
+ * Constants and utilities for building composite cache/storage keys.
+ *
+ * Keys are constructed by joining segments with [KEY_SEP] to create hierarchical identifiers
+ * used for looking up challenge answers, source code, and content data.
+ */
+internal object KeyConstants {
+  const val KEY_SEP = "|"
+
+  /** Joins the given key segments into a single composite key string separated by [KEY_SEP]. */
+  fun keyOf(vararg keys: Any) = keys.joinToString(KEY_SEP) { it.toString() }
+}

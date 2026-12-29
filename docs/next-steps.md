@@ -72,7 +72,6 @@ login flows will need to be adapted for OAuth.
 ## 8. Optional Cleanup
 
 - Remove commented-out code in `TransferUsers.kt` (references removed session tables)
-- Remove `NO_AUTH_KEY` constant from `Keys.kt` (no longer used)
 - Consider removing `BrowserSession.correctAnswersKey` and related methods from `Cookies.kt`
   if confirmed unused
 - Update any external documentation or help pages that reference password login
