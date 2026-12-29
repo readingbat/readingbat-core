@@ -141,7 +141,7 @@ internal object ClassSummaryPage {
     val invocationCounts: Map<ChallengeName, Int> =
       if (groupName.isDefined(content, languageName))
         content.findGroup(languageName, groupName).challenges
-          .associate { it.challengeName to it.functionInfo().invocationCount }
+          .associate { it.challengeName to (it.functionInfoOrNull()?.invocationCount ?: 0) }
       else
         emptyMap()
 

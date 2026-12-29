@@ -82,6 +82,7 @@ import com.readingbat.pages.PageUtils.enrolleesDesc
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
 import com.readingbat.pages.PageUtils.rawHtml
+import com.readingbat.pages.UnavailableChallengePage.unavailableChallengePage
 import com.readingbat.pages.js.CheckAnswersJs.checkAnswersScript
 import com.readingbat.pages.js.LikeDislikeJs.likeDislikeScript
 import com.readingbat.posts.ChallengeHistory
@@ -161,7 +162,7 @@ internal object ChallengePage {
     val languageName = languageType.languageName
     val groupName = challenge.groupName
     val challengeName = challenge.challengeName
-    val funcInfo = challenge.functionInfo()
+    val funcInfo = challenge.functionInfoOrNull() ?: return unavailableChallengePage(content, user, challenge)
     val loginPath = pathOf(CHALLENGE_ROOT, languageName, groupName, challengeName)
     val activeTeachingClassCode = queryActiveTeachingClassCode(user)
     val enrollees = activeTeachingClassCode.fetchEnrollees()

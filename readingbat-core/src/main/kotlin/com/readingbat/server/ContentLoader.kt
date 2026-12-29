@@ -54,7 +54,8 @@ import kotlin.time.TimeSource
  * file, something the content uses in a GitHub repo, or readingbat-core has changed.
  *
  * Until new content is complete, the server keeps the content it has. It also keeps it if any part of the new content
- * fails to load, since what is left would otherwise look like content that someone had deleted.
+ * fails to load, since what is left would otherwise look like content that someone had deleted. A challenge that can't
+ * be evaluated doesn't stop the rest: with a [store], the server goes on serving the old version of that one.
  *
  * Without a [store], or if some of the content is in local files, which have no commit to compare, the content is
  * loaded once, and again on [rebuild].
@@ -104,7 +105,7 @@ internal class ContentLoader(
     mutex.withLock {
       val stored = store?.load()
       if (stored != null) {
-        serve(stored, stored.toContent(newSources(stored.inputs.commits)))
+        serve(stored, stored.toContent(newSources(stored.inputs.commits)).also(stored::restoreOldVersions))
         logger.info { "Restored ${stored.describe()} from the DBMS" }
         checkForChanges()
       } else {
@@ -123,6 +124,7 @@ internal class ContentLoader(
     logIfBusy(logId)
     mutex.withLock {
       unevaluable.clear()
+      Challenge.forgetFailures()
       build(newSources(), previous = null, logId = logId)
     }
   }
@@ -178,8 +180,11 @@ internal class ContentLoader(
       logger.info { "Nothing the content uses has changed at ${inputs.commits.joinToString()}" }
     served.origin = moved.origin
 
-    val complete = evaluate(moved, served, logId)
-    snapshot = complete
+    // A challenge that is served in its old version already has answers, so its new one is tried in a copy
+    val hasOld = moved.challenges.any { it.isMissing() && it.oldVersion != null }
+    val target = if (hasOld) moved.toContent(newSources(inputs.commits)) else served
+    val complete = evaluate(moved, target, logId)
+    if (hasOld && complete != moved) serve(complete, target) else snapshot = complete
     if (complete != current) store?.save(complete)
   }
 
@@ -209,7 +214,7 @@ internal class ContentLoader(
         store?.delete()
         serveUnstored(loaded.getOrThrow(), logId)
       } else {
-        serveStored(built.withAnswersFrom(previous), sources, logId)
+        serveStored(built.withAnswersFrom(previous).withOldVersionsFrom(snapshot), sources, logId)
       }
       log("Loaded content using $variableName in $dslFileName in ${start.elapsedNow().inWholeSeconds}s", logId)
     }.onFailure { e ->
@@ -265,20 +270,25 @@ internal class ContentLoader(
     snapshot = served
   }
 
-  /** Returns [from] with the answers it lacks, by evaluating those challenges in [with], the content made from it. */
+  /**
+   * Returns [from] with the answers it lacks, by evaluating those challenges in [with], the content made from it. Any
+   * that can't be evaluated get their old versions there.
+   */
   private suspend fun evaluate(from: ContentSnapshot, with: ReadingBatContent, logId: String = ""): ContentSnapshot {
     val missing = from.challenges.count { it.isMissing() }
-    if (missing == 0) return from
-
     val progress = Progress(missing, logId)
-    return from.mapChallenges {
-      if (it.isMissing()) {
-        val challenge = with[languageType, groupName].findChallenge(it.name)
-        it.copy(evaluated = tryToEvaluate(challenge, progress, it.key))
-      } else {
-        it
+    val complete =
+      from.mapChallenges {
+        if (it.isMissing()) {
+          val challenge = with[languageType, groupName].findChallenge(it.name)
+          val evaluated = tryToEvaluate(challenge, progress, it.key)
+          it.copy(evaluated = evaluated, oldVersion = it.oldVersion.takeIf { evaluated == null })
+        } else {
+          it
+        }
       }
-    }
+    complete.restoreOldVersions(with)
+    return complete
   }
 
   private fun ChallengeSnapshot.isMissing() = evaluated == null && key != null && key !in unevaluable
@@ -292,15 +302,20 @@ internal class ContentLoader(
     runCatchingCancellable { challenge.evaluated() }
       .onFailure { e ->
         logger.error(e) { "Unable to evaluate ${challenge.path}" }
+        logToShim("Unable to evaluate ${challenge.path}: ${e.message}", progress.logId)
+        metrics.challengeEvaluationFailedCount.labelValues(agentLaunchId()).inc()
         if (key != null && !e.isTransient()) unevaluable += key
       }
       .also { progress.next() }
       .getOrNull()
 
-  private fun ContentSnapshot.describe() =
-    "$evaluatedCount of ${challenges.size} challenges evaluated from ${inputs.commits.joinToString()}"
+  private fun ContentSnapshot.describe(): String {
+    val old = challenges.count { it.evaluated == null && it.oldVersion != null }
+    return "$evaluatedCount of ${challenges.size} challenges evaluated from ${inputs.commits.joinToString()}" +
+      if (old > 0) ", and $old kept in an old version" else ""
+  }
 
-  private inner class Progress(val total: Int, private val logId: String) {
+  private inner class Progress(val total: Int, val logId: String) {
     private var count = 0
 
     fun next() {

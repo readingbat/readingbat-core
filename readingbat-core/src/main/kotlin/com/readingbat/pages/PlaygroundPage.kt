@@ -33,6 +33,7 @@ import com.readingbat.pages.PageUtils.bodyHeader
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
 import com.readingbat.pages.PageUtils.rawHtml
+import com.readingbat.pages.UnavailableChallengePage.unavailableChallengePage
 import kotlinx.html.body
 import kotlinx.html.br
 import kotlinx.html.div
@@ -62,7 +63,7 @@ internal object PlaygroundPage {
     challenge: Challenge,
   ): String {
     // Computed before the (non-suspend) kotlinx.html builder, since functionInfo() suspends.
-    val funcInfo = challenge.functionInfo()
+    val funcInfo = challenge.functionInfoOrNull() ?: return unavailableChallengePage(content, user, challenge)
     return createHTML()
       .html {
         val languageType = challenge.languageType

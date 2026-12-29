@@ -57,6 +57,14 @@ class Metrics {
       labelNames(AGENT_ID)
     }
 
+  // Challenges the server couldn't evaluate after loading content, which it serves without their answers
+  val challengeEvaluationFailedCount =
+    counter {
+      name("challenge_evaluation_failed_count")
+      help("Challenge evaluation failed count")
+      labelNames(AGENT_ID)
+    }
+
   // Language page count
   val languageGroupRequestCount =
     counter {

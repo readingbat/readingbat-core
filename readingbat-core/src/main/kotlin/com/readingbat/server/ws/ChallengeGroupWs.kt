@@ -118,7 +118,7 @@ internal object ChallengeGroupWs {
                 }
 
                 for (challenge in ltor) {
-                  val funcInfo = challenge.functionInfo()
+                  val funcInfo = challenge.functionInfoOrNull() ?: continue
                   val challengeName = challenge.challengeName
                   val numCalls = funcInfo.invocationCount
                   var totAttemptedAtLeastOne = 0

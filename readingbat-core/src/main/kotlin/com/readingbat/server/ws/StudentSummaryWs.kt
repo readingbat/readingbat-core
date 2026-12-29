@@ -97,7 +97,7 @@ internal object StudentSummaryWs {
             .collect {
               for (challengeGroup in content.findLanguage(languageName).challengeGroups) {
                 for (challenge in challengeGroup.challenges) {
-                  val funcInfo = challenge.functionInfo()
+                  val funcInfo = challenge.functionInfoOrNull() ?: continue
                   val groupName = challengeGroup.groupName
                   val challengeName = challenge.challengeName
                   // val numCalls = funcInfo.invocationCount

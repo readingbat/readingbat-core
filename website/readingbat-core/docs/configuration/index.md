@@ -103,9 +103,15 @@ settings changed, and switches to it once it is complete. A new readingbat-core 
 them. The check runs again every `content.checkIntervalMins` minutes, so a push to a content repo reaches
 the site without a restart.
 
-If any of the new content fails to load, the server logs the error, counts it in the
+If a `Content.kt` or a repo fails to load, the server logs the error, counts it in the
 `content_build_failed_count` metric, and keeps serving what it has. It tries the same commits again after
 an hour, or at the next check if GitHub couldn't be reached.
+
+A challenge that can't be evaluated, because its script fails or takes over two minutes, doesn't hold up the
+rest. The new content goes live, and that challenge keeps its old version, source and answers, until a push
+fixes it. The server logs the error and counts it in the `challenge_evaluation_failed_count` metric, and the
+admin page names the challenges kept in an old version. A new challenge has no old version, so its page says
+that it is unavailable. The same goes for every challenge when content isn't stored.
 
 The system admin page has a button for each of these:
 

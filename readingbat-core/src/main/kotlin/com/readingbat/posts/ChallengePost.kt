@@ -347,8 +347,7 @@ internal object ChallengePost {
       content.findGroup(languageName, groupName).challenges
         .forEach { challenge ->
           logger.info { "Clearing answers for challengeName ${challenge.challengeName}" }
-          val funcInfo = challenge.functionInfo()
-          user.resetHistory(funcInfo, challenge, content.maxHistoryLength)
+          challenge.functionInfoOrNull()?.let { user.resetHistory(it, challenge, content.maxHistoryLength) }
         }
     }
 
