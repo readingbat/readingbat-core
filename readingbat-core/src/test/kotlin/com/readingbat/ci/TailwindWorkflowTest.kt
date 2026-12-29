@@ -25,7 +25,8 @@ import java.io.File
 
 /**
  * Checks that `tailwind-css.yml` regenerates the stylesheet with the version of Tailwind that built the checked-in one,
- * and that the stylesheet holds only classes named in the Kotlin sources.
+ * and that the stylesheet's input tells Tailwind to look for class names in the Kotlin sources alone. Whether the
+ * stylesheet matches its input is for the workflow to check.
  */
 class TailwindWorkflowTest : StringSpec() {
   init {
@@ -38,11 +39,16 @@ class TailwindWorkflowTest : StringSpec() {
     }
 
     "the stylesheet should be built from the Kotlin sources alone" {
-      val input = File("src/main/resources/css/tailwind-input.css").readLines()
-      withClue("Without source(none), Tailwind also takes class names from every other file, bin/ and docs/ included") {
-        input.filter { it.startsWith("@import") } shouldBe ["""@import "tailwindcss" source(none);"""]
+      val input = File("src/main/resources/css/tailwind-input.css").readText()
+      withClue("Without source(none), or with another of these, Tailwind also takes class names from other files") {
+        SCANNING_DIRECTIVE.findAll(input).map { it.value }.toList() shouldBe
+          ["""@import "tailwindcss" source(none);""", """@source "../../kotlin/**/*.kt";"""]
       }
-      input.filter { it.startsWith("@source") } shouldBe ["""@source "../../kotlin/**/*.kt";"""]
     }
+  }
+
+  companion object {
+    // The directives that can name files to search, wherever they are on a line, or bring in a file that does
+    private val SCANNING_DIRECTIVE = Regex("""@(import|source|tailwind|config|plugin|reference)\b[^;]*;""")
   }
 }
