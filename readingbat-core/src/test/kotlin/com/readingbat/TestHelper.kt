@@ -17,9 +17,25 @@
 
 package com.readingbat
 
+import com.pambrose.common.email.Email
+import com.readingbat.common.BrowserSession
+import com.readingbat.common.ClassCode
+import com.readingbat.common.OAuthProvider
+import com.readingbat.common.User
+import com.readingbat.common.User.Companion.toUser
+import com.readingbat.common.UserPrincipal
+import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.kotest.TestSupport.testModule
+import com.readingbat.server.FullName
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.request.get
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.sessions.sessions
+import io.ktor.server.sessions.set
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 
@@ -33,4 +49,38 @@ fun withTestApp(block: suspend ApplicationTestBuilder.() -> Unit) {
         block()
       }
     }
+}
+
+/**
+ * Runs [block] with a browser on a server with [content]. It is signed in as [user], or signed out, and teaching
+ * [classCode] if there is one. The database has to be connected already.
+ */
+fun withBrowser(
+  content: ReadingBatContent,
+  user: User?,
+  classCode: ClassCode? = null,
+  block: suspend HttpClient.() -> Unit,
+) = testApplication {
+  application { testModule(content) }
+  val session = BrowserSession(id = "session-${System.nanoTime()}")
+  routing {
+    get("/probe/login") {
+      call.sessions.set(session)
+      if (user != null)
+        call.sessions.set(UserPrincipal(userId = user.userId))
+      if (user != null && classCode != null)
+        user.userId.toUser(session).assignActiveClassCode(classCode, false)
+      call.respondText("ok")
+    }
+  }
+  createClient { install(HttpCookies) }.apply {
+    get("/probe/login")
+    block()
+  }
+}
+
+/** Creates a user whose email address no other user has. */
+fun createUser(name: String): User {
+  val tag = System.nanoTime()
+  return User.createOAuthUser(FullName(name), Email("$name-$tag@test.com"), OAuthProvider.GITHUB, "gh-$tag")
 }

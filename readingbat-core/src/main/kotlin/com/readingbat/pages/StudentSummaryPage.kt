@@ -118,7 +118,7 @@ internal object StudentSummaryPage {
     val invocationCounts: Map<Challenge, Int> =
       content.findLanguage(languageName).challengeGroups
         .flatMap { it.challenges }
-        .associateWith { it.functionInfo().invocationCount }
+        .associateWith { it.functionInfoOrNull()?.invocationCount ?: 0 }
 
     return createHTML()
       .html {

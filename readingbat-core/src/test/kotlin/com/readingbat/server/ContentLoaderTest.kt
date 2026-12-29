@@ -24,11 +24,18 @@ import com.readingbat.dsl.GitHubTestContent
 import com.readingbat.dsl.GitHubTestContent.JAVA_DIR
 import com.readingbat.dsl.GitHubTestContent.KOTLIN_DIR
 import com.readingbat.dsl.GitHubTestContent.PYTHON_DIR
+import com.readingbat.dsl.GitHubTestContent.edit
 import com.readingbat.dsl.ReadingBatContent
+import com.readingbat.dsl.ReturnType.BooleanType
+import com.readingbat.dsl.agentLaunchId
+import com.readingbat.dsl.challenge.Challenge
+import com.readingbat.dsl.readingBatContent
 import com.readingbat.kotest.TestSupport.initTestProperties
+import com.readingbat.server.ReadingBatServer.metrics
 import com.readingbat.server.ws.LoggingWs.logWsReadFlow
 import com.readingbat.server.ws.PubSubCommandsWs.publishLog
 import io.kotest.assertions.nondeterministic.eventually
+import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -37,6 +44,8 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.comparables.shouldBeGreaterThanOrEqualTo
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -58,6 +67,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
+import kotlin.time.measureTime
 
 /**
  * Tests when content is built, and what is served meanwhile. The DSL runs in the real script engine, from a site's own
@@ -105,6 +115,40 @@ class ContentLoaderTest : StringSpec() {
       ) { served += it }
   }
 
+  /** How long the newest content takes to say that the challenge that never ends has no answers. */
+  private suspend fun Server.timeToFail() =
+    served.last().kotlin["Kotlin Tests"]["InfiniteLoop"]
+      .let { challenge -> measureTime { shouldThrowAny { challenge.functionInfo() } } }
+
+  /** Pushes a change to the included repo's challenge that doesn't compile. */
+  private fun Server.breakJavaChallenge() =
+    reader.push(included, "java2", javaFiles().edit(JAVA_FILE) { it.replace(";", "") })
+
+  private fun ReadingBatContent.oldVersions() = allChallenges.filter { it.isOldVersion }.map { it.challengeName.value }
+
+  /** Runs [block] with [limit] as the time that a challenge's script may take. */
+  private suspend fun withScriptTimeout(limit: Duration, block: suspend () -> Unit) {
+    val previous = ScriptPools.scriptTimeout
+    ScriptPools.scriptTimeout = limit
+    try {
+      block()
+    } finally {
+      ScriptPools.scriptTimeout = previous
+    }
+  }
+
+  private fun loopingContent() =
+    readingBatContent {
+      repo = site.toRepo()
+      kotlin {
+        srcPath = "src/test/kotlin"
+        group("Kotlin Tests") {
+          packageName = "com.readingbat.testcontent"
+          challenge("InfiniteLoop") { returnType = BooleanType }
+        }
+      }
+    }
+
   private fun reader() =
     FakeRepoReader().apply {
       push(site, "site1", GitHubTestContent.files)
@@ -151,6 +195,7 @@ class ContentLoaderTest : StringSpec() {
   init {
     beforeEach {
       initTestProperties()
+      Challenge.forgetFailures()
       siteFile.writeText(SITE_DSL)
     }
 
@@ -182,8 +227,7 @@ class ContentLoaderTest : StringSpec() {
     "a push reaches the content being served, and only the changed challenge is evaluated" {
       with(Server(store = FakeStore(storedContent()))) {
         loader.start()
-        val path = "$PYTHON_DIR/float_test.py"
-        reader.push(site, "site2", GitHubTestContent.files + (path to "${GitHubTestContent.files[path]}\n# changed\n"))
+        reader.push(site, "site2", GitHubTestContent.files.edit(PYTHON_FILE) { "$it\n# changed\n" })
         loader.check()
         served shouldHaveSize 2
         served.last().computed() shouldContainExactly ["float_test"]
@@ -375,9 +419,7 @@ class ContentLoaderTest : StringSpec() {
     }
 
     "a challenge that never ends is given up on, and the rest of the content still loads" {
-      val limit = ScriptPools.scriptTimeout
-      try {
-        ScriptPools.scriptTimeout = 5.seconds
+      withScriptTimeout(5.seconds) {
         siteFile.writeText(
           SITE_DSL.replace("StringArrayKtTest1", "InfiniteLoop").replace("StringArrayType", "BooleanType"),
         )
@@ -388,9 +430,133 @@ class ContentLoaderTest : StringSpec() {
           val saves = store.saved.size
           loader.check()
           store.saved shouldHaveSize saves
+
+          // Running it again would take the whole limit, and leave another thread in the loop
+          timeToFail() shouldBeLessThan ScriptPools.scriptTimeout
+          reader.push(included, "java2", javaFiles(INCLUDED_DSL.replace("Java Tests", "New Name")))
+          val calls = served.size
+          loader.check()
+          served shouldHaveSize calls + 1
+          timeToFail() shouldBeLessThan ScriptPools.scriptTimeout
+
+          // The limit can also be reached by a slow server, so a rebuild tries again
+          measureTime { loader.rebuild(LOG_ID) } shouldBeGreaterThanOrEqualTo ScriptPools.scriptTimeout
         }
-      } finally {
-        ScriptPools.scriptTimeout = limit
+      }
+    }
+
+    "visitors who open a challenge that never ends at the same time run it once" {
+      withScriptTimeout(3.seconds) {
+        val content = GitHubTestContent.sources().whileCurrent { loopingContent() }
+        val visits = ScriptPools.kotlinScriptPool.size * 2
+        // With a script for each visit, half of them would have to wait for the pool
+        val challenge = content.allChallenges.single()
+        measureTime {
+          coroutineScope {
+            repeat(visits) {
+              launch { shouldThrowAny { challenge.functionInfo() } }
+            }
+          }
+        } shouldBeLessThan ScriptPools.scriptTimeout * 2
+      }
+    }
+
+    "a challenge that can't be evaluated is counted, and isn't run again" {
+      val counter = metrics.challengeEvaluationFailedCount.labelValues(agentLaunchId())
+      with(Server()) {
+        breakJavaChallenge()
+        val before = counter.get()
+        loader.start()
+        store.stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name } shouldContainExactly
+          ["StringListTest1"]
+        counter.get() shouldBe before + 1
+
+        val broken = served.last().java["Java Tests"]["StringListTest1"]
+        shouldThrowAny { broken.functionInfo() }.message.orEmpty() shouldContain "isn't run again"
+      }
+    }
+
+    "a challenge with the wrong return type isn't run again until the DSL is fixed" {
+      siteFile.writeText(SITE_DSL.replace("StringArrayType", "IntArrayType"))
+      with(Server()) {
+        loader.start()
+        val broken = served.last().kotlin["Kotlin Tests"]["StringArrayKtTest1"]
+        shouldThrowAny { broken.functionInfo() }.message.orEmpty() shouldContain "isn't run again"
+
+        siteFile.writeText(SITE_DSL)
+        loader.check()
+        store.stored?.evaluatedCount shouldBe ALL.size
+      }
+    }
+
+    "a push that breaks a challenge keeps its old version until it is fixed, and serves the rest" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        breakJavaChallenge()
+        reader.push(site, "site2", GitHubTestContent.files.edit(PYTHON_FILE) { "$it\n# changed\n" })
+        loader.check()
+
+        served.last().computed() shouldContainExactly ["float_test"]
+        served.last().oldVersions() shouldContainExactly ["StringListTest1"]
+        served.last().allChallenges.single { it.isOldVersion }.functionInfo().originalCode shouldBe
+          GitHubTestContent.files.getValue(JAVA_FILE)
+
+        reader.push(included, "java3", javaFiles().edit(JAVA_FILE) { "$it\n// fixed\n" })
+        loader.check()
+        served.last().computed() shouldContainExactlyInAnyOrder ["float_test", "StringListTest1"]
+        served.last().oldVersions().shouldBeEmpty()
+        store.stored?.challenges.orEmpty().filter { it.oldVersion != null }.shouldBeEmpty()
+      }
+    }
+
+    "a restart goes on serving the old version of a broken challenge" {
+      val store = FakeStore(storedContent())
+      with(Server(store = store)) {
+        loader.start()
+        breakJavaChallenge()
+        loader.check()
+      }
+      with(Server(store = store)) {
+        breakJavaChallenge()
+        val saves = store.saved.size
+        loader.start()
+        served.single().oldVersions() shouldContainExactly ["StringListTest1"]
+        served.single().computed().shouldBeEmpty()
+        store.saved shouldHaveSize saves
+      }
+    }
+
+    "a challenge that failed for a passing reason replaces its old version after a restart" {
+      val stored =
+        storedContent().mapChallenges {
+          if (it.name == "StringListTest1") it.copy(evaluated = null, oldVersion = it.evaluated) else it
+        }
+      with(Server(store = FakeStore(stored))) {
+        loader.start()
+        served.map { it.oldVersions() } shouldContainExactly [["StringListTest1"], []]
+        served.last().computed() shouldContainExactly ["StringListTest1"]
+        served.last().functionInfoMap.size shouldBe ALL.size
+        store.stored?.evaluatedCount shouldBe ALL.size
+      }
+    }
+
+    "a challenge whose file is deleted while the DSL still names it keeps its old version" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        reader.push(site, "site2", GitHubTestContent.files - "$KOTLIN_DIR/StringArrayKtTest1.kt")
+        loader.check()
+        served.last().oldVersions() shouldContainExactly ["StringArrayKtTest1"]
+        served.last().computed().shouldBeEmpty()
+      }
+    }
+
+    "a rebuild keeps the old version of a broken challenge" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        breakJavaChallenge()
+        loader.rebuild(LOG_ID)
+        served.last().computed() shouldContainExactlyInAnyOrder (ALL - "StringListTest1")
+        served.last().oldVersions() shouldContainExactly ["StringListTest1"]
       }
     }
 
@@ -492,6 +658,8 @@ class ContentLoaderTest : StringSpec() {
   }
 
   private companion object {
+    const val JAVA_FILE = "$JAVA_DIR/StringListTest1.java"
+    const val PYTHON_FILE = "$PYTHON_DIR/float_test.py"
     const val STORED = "stored"
     const val LOG_ID = "log1"
     const val END = "end"

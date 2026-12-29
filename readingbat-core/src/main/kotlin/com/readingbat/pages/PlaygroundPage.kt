@@ -30,9 +30,11 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.pages.PageUtils.addLink
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
+import com.readingbat.pages.PageUtils.groupLink
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
 import com.readingbat.pages.PageUtils.rawHtml
+import com.readingbat.pages.UnavailableChallengePage.unavailableChallengePage
 import kotlinx.html.body
 import kotlinx.html.br
 import kotlinx.html.div
@@ -41,7 +43,6 @@ import kotlinx.html.head
 import kotlinx.html.html
 import kotlinx.html.img
 import kotlinx.html.script
-import kotlinx.html.span
 import kotlinx.html.stream.createHTML
 import org.apache.commons.text.StringEscapeUtils.escapeHtml4
 
@@ -62,7 +63,7 @@ internal object PlaygroundPage {
     challenge: Challenge,
   ): String {
     // Computed before the (non-suspend) kotlinx.html builder, since functionInfo() suspends.
-    val funcInfo = challenge.functionInfo()
+    val funcInfo = challenge.functionInfoOrNull() ?: return unavailableChallengePage(content, user, challenge)
     return createHTML()
       .html {
         val languageType = challenge.languageType
@@ -84,12 +85,8 @@ internal object PlaygroundPage {
           bodyHeader(content, user, languageType, loginPath, false, activeTeachingClassCode)
 
           h2 {
-            val groupPath = pathOf(CHALLENGE_ROOT, languageName, groupName)
-            this@body.addLink(groupName.value.decode(), groupPath)
-            span(classes = "px-0.5") {
-              rawHtml("&rarr;")
-            }
-            this@body.addLink(challengeName.value.decode(), pathOf(groupPath, challengeName))
+            this@body.groupLink(challenge)
+            this@body.addLink(challengeName.value.decode(), loginPath)
           }
 
           if (challenge.description.isNotBlank())

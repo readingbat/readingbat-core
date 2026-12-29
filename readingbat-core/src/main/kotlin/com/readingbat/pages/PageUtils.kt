@@ -17,6 +17,7 @@
 
 package com.readingbat.pages
 
+import com.pambrose.common.util.decode
 import com.pambrose.common.util.pathOf
 import com.pambrose.common.util.pluralize
 import com.pambrose.common.util.toDoubleQuoted
@@ -49,6 +50,7 @@ import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.LanguageType.Kotlin
 import com.readingbat.dsl.LanguageType.Python
 import com.readingbat.dsl.ReadingBatContent
+import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isProduction
 import com.readingbat.pages.ClassSummaryPage.LIKE_DISLIKE
 import com.readingbat.pages.ClassSummaryPage.STATS
@@ -292,6 +294,12 @@ internal object PageUtils {
       if (newWindow) target = "_blank"
       +text
     }
+
+  /** Links to [challenge]'s group, followed by an arrow, to start a heading that names the challenge. */
+  fun BODY.groupLink(challenge: Challenge) {
+    addLink(challenge.groupName.value.decode(), pathOf(CHALLENGE_ROOT, challenge.languageName, challenge.groupName))
+    span(classes = "px-0.5") { rawHtml("&rarr;") }
+  }
 
   fun BODY.privacyPolicy(returnPath: String) =
     p(classes = TwClasses.INDENT_1EM) {

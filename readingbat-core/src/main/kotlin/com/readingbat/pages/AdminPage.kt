@@ -101,6 +101,9 @@ internal object AdminPage {
 
     row("Challenges:", content.allChallenges.size.toString())
     row("Challenges evaluated:", content.functionInfoMap.size.toString())
+    val old = content.allChallenges.filter { it.isOldVersion }
+    if (old.isNotEmpty())
+      row("Kept in an old version, since the new one fails:", old.joinToString { it.path })
     row("Content built:", content.origin?.built?.toString() ?: "Not stored in the DBMS")
     content.origin?.commits.orEmpty().forEach { row("${it.repo}:", it.sha) }
   }

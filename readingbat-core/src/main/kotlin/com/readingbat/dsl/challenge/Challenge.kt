@@ -24,6 +24,7 @@ import com.pambrose.common.util.GitHubRepo
 import com.pambrose.common.util.ensureSuffix
 import com.pambrose.common.util.md5Of
 import com.pambrose.common.util.pathOf
+import com.pambrose.common.util.runCatchingCancellable
 import com.pambrose.common.util.toDoubleQuoted
 import com.pambrose.common.util.toSingleQuoted
 import com.pambrose.common.util.withLineNumbers
@@ -37,6 +38,7 @@ import com.readingbat.dsl.ReadingBatDslMarker
 import com.readingbat.dsl.RepoRef
 import com.readingbat.dsl.ReturnType
 import com.readingbat.dsl.agentLaunchId
+import com.readingbat.dsl.declaredReturnType
 import com.readingbat.dsl.parse.JavaParse
 import com.readingbat.dsl.parse.JavaParse.convertToScript
 import com.readingbat.dsl.parse.JavaParse.deriveJavaReturnType
@@ -56,8 +58,11 @@ import com.readingbat.server.ScriptPools.scriptTimeout
 import com.readingbat.utils.toCapitalized
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Paths
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.reflect.typeOf
@@ -89,6 +94,14 @@ sealed class Challenge(
   val replaceable: Boolean,
 ) {
   internal val challengeId = counter.incrementAndFetch()
+
+  // Held while the challenge is evaluated, so that visitors who open it at the same time run its script once
+  private val evaluating = Mutex()
+
+  /** Whether this is an old version of the challenge, served because the newest one can't be evaluated. */
+  internal var isOldVersion = false
+    private set
+
   private val fqName by lazy { packageNameAsPath.ensureSuffix("/") + fileName.ensureSuffix(".${languageType.suffix}") }
 
   // Allow description updates only if not found in the Content.kt decl
@@ -137,28 +150,31 @@ sealed class Challenge(
   // computeFunctionInfo is suspend (the script-pool engine borrow suspends), so this awaits it
   // directly instead of bridging through runBlocking. The blocking, CPU-bound script eval runs on
   // Dispatchers.IO so it does not block a request-serving dispatcher thread.
-  private suspend fun measureParsing(code: String) =
-    metrics.challengeParseDuration.labelValues(agentLaunchId(), languageType.toString()).startTimer()
-      .let {
-        try {
-          withContext(Dispatchers.IO) { computeFunctionInfo(code) }
-        } finally {
-          it.observeDuration()
-        }
-      }
+  private suspend fun measureParsing(code: String): FunctionInfo {
+    val script = md5Of(languageName, declaredReturnType, code)
+    failures[script]?.let { throw RepeatedFailure("$this failed earlier, so it isn't run again: $it") }
+
+    val timer = metrics.challengeParseDuration.labelValues(agentLaunchId(), languageType.toString()).startTimer()
+    return try {
+      runCatchingCancellable { withContext(Dispatchers.IO) { computeFunctionInfo(code) } }
+        .onFailure { e -> if (e is Exception) failures[script] = e.message.orEmpty() }
+        .getOrThrow()
+    } finally {
+      timer.observeDuration()
+    }
+  }
 
   /**
    * Evaluates the source [code] and keeps the resulting [FunctionInfo] for [functionInfo] to return. If another call
-   * got there first, its result is kept and returned instead.
+   * is already evaluating it, waits for that one's result instead.
    */
-  private suspend fun evaluate(code: String): FunctionInfo {
-    val funcInfo = measureParsing(code)
-    return content.functionInfoMap.putIfAbsent(challengeId, funcInfo) ?: funcInfo
-  }
+  private suspend fun evaluate(code: String): FunctionInfo =
+    evaluating.withLock { content.functionInfoMap.getOrPut(challengeId) { measureParsing(code) } }
 
   /** Gives this challenge the results of an evaluation done earlier, for [functionInfo] to return. */
-  internal fun restore(funcInfo: FunctionInfo, evaluatedDescription: String) {
+  internal fun restore(funcInfo: FunctionInfo, evaluatedDescription: String, isOld: Boolean) {
     description = evaluatedDescription
+    isOldVersion = isOld
     content.functionInfoMap[challengeId] = funcInfo
   }
 
@@ -195,11 +211,20 @@ sealed class Challenge(
   suspend fun functionInfo(): FunctionInfo =
     if (repo.remote || content.cacheChallenges) {
       // Compute outside computeIfAbsent's bin lock: the blocking network fetch + script eval must
-      // not hold the ConcurrentHashMap lock. A rare race may compute twice, but evaluate() keeps one.
+      // not hold the ConcurrentHashMap lock. evaluate() has a lock of its own for each challenge.
       content.functionInfoMap[challengeId] ?: evaluate(readSource())
     } else {
       measureParsing(readSource())
     }
+
+  /** Returns [functionInfo], or null if this challenge can't be evaluated. */
+  internal suspend fun functionInfoOrNull(): FunctionInfo? =
+    runCatchingCancellable { functionInfo() }
+      .onFailure { e ->
+        // A repeated failure was logged when it first happened, and pages can ask for this challenge many times
+        if (e is RepeatedFailure) logger.debug { e.message } else logger.warn(e) { "$this is unavailable" }
+      }
+      .getOrNull()
 
   internal open fun validate() {
     if (challengeName.value.isEmpty())
@@ -228,10 +253,20 @@ sealed class Challenge(
 
   override fun toString() = "$languageName $groupName $challengeName"
 
+  private class RepeatedFailure(message: String) : IllegalStateException(message)
+
   companion object {
     internal val logger = KotlinLogging.logger {}
     internal val counter = AtomicInt(0)
     internal const val DESC = "@desc "
+
+    // Why each challenge that failed or ran out of time did, by a hash of its script and return type. Nothing can stop
+    // a script in an endless loop, so running it again would tie up another thread, and a CPU, until the server exits.
+    // These outlast the content, since a push to some other file doesn't end the loop, and a fix changes the hash.
+    private val failures = ConcurrentHashMap<String, String>()
+
+    /** Lets challenges that failed run again, in case one only ran out of time because the server was busy. */
+    internal fun forgetFailures() = failures.clear()
 
     internal fun challenge(
       challengeGroup: ChallengeGroup<*>,

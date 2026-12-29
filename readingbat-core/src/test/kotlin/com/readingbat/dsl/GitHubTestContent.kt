@@ -40,6 +40,9 @@ internal object GitHubTestContent {
         .forEach { (path, dir) -> dir.listFiles().orEmpty().forEach { put("$path/${it.name}", it.readText()) } }
     }
 
+  /** Returns these files with what [change] makes of the one at [path]. */
+  fun Map<String, String>.edit(path: String, change: (String) -> String) = this + (path to change(getValue(path)))
+
   /** A reader whose only repo is at commit `sha1`. */
   fun reader() = FakeRepoReader().apply { push(repo, "sha1", files) }
 

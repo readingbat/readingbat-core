@@ -58,6 +58,28 @@ internal data class ContentSnapshot(
     return mapChallenges { it.copy(evaluated = it.key?.let(known::get)) }
   }
 
+  /**
+   * Returns a copy in which each challenge that has no answers yet has the version that [previous] served under its
+   * name, to go on serving if the new one can't be evaluated.
+   */
+  fun withOldVersionsFrom(previous: ContentSnapshot?): ContentSnapshot {
+    val known =
+      previous?.groups.orEmpty()
+        .flatMap { group -> group.challenges.map { group.idOf(it) to (it.evaluated ?: it.oldVersion) } }
+        .toMap()
+    return mapChallenges { if (it.evaluated == null) it.copy(oldVersion = known[idOf(it)]) else it }
+  }
+
+  /** Gives the challenges in [content], which was made from this, their old versions. */
+  fun restoreOldVersions(content: ReadingBatContent) {
+    for (group in groups) {
+      for (challenge in group.challenges) {
+        val oldVersion = challenge.oldVersion ?: continue
+        oldVersion.restoreTo(content[group.languageType, group.groupName].findChallenge(challenge.name), isOld = true)
+      }
+    }
+  }
+
   /** Returns a copy with what [change] returns in place of each challenge. */
   inline fun mapChallenges(change: GroupSnapshot.(ChallengeSnapshot) -> ChallengeSnapshot): ContentSnapshot =
     copy(groups = groups.map { group -> group.copy(challenges = group.challenges.map { group.change(it) }) })
@@ -93,6 +115,8 @@ internal data class GroupSnapshot(
 ) {
   val groupName get() = GroupName(name)
 
+  fun idOf(challenge: ChallengeSnapshot) = Triple(languageType, name, challenge.name)
+
   fun addTo(content: ReadingBatContent) {
     val source =
       LanguageGroup<Challenge>(content, languageType).also {
@@ -115,6 +139,8 @@ internal data class GroupSnapshot(
  * @property description the description the DSL gave, if any; [EvaluatedChallenge.description] is the one to show
  * @property key identifies everything the answers depend on, or null if the challenge's file wasn't found
  * @property evaluated the answers, or null if they haven't been computed or couldn't be
+ * @property oldVersion what the challenge was before a change that can't be evaluated, if anything. Always null if
+ *   [evaluated] isn't
  */
 @Serializable
 internal data class ChallengeSnapshot(
@@ -125,6 +151,7 @@ internal data class ChallengeSnapshot(
   val returnType: ReturnType,
   val key: String?,
   val evaluated: EvaluatedChallenge? = null,
+  val oldVersion: EvaluatedChallenge? = null,
 ) {
   fun toChallenge(group: ChallengeGroup<*>): Challenge =
     challenge(group, ChallengeName(name), false).also {
@@ -150,11 +177,11 @@ internal data class EvaluatedChallenge(
   val returnType: ReturnType,
   val answers: List<String>,
 ) {
-  /** Gives [challenge] these answers, so that it is never evaluated. */
-  fun restoreTo(challenge: Challenge) {
+  /** Gives [challenge] these answers, so that it is never evaluated. [isOld] says that its source has changed since. */
+  fun restoreTo(challenge: Challenge, isOld: Boolean = false) {
     val calls = invocations.map { Invocation(it) }
     val info = FunctionInfo.restored(challenge, originalCode, codeSnippet, calls, returnType, answers)
-    challenge.restore(info, description)
+    challenge.restore(info, description, isOld)
   }
 }
 

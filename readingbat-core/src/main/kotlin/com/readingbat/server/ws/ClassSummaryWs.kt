@@ -99,7 +99,7 @@ internal object ClassSummaryWs {
               val enrollees = classCode.fetchEnrollees()
               if (enrollees.isNotEmpty()) {
                 for (challenge in challenges) {
-                  val funcInfo = challenge.functionInfo()
+                  val funcInfo = challenge.functionInfoOrNull() ?: continue
                   val challengeName = challenge.challengeName
                   // val numCalls = funcInfo.invocationCount
                   // var likes = 0
