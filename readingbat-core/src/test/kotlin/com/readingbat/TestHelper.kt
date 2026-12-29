@@ -31,6 +31,7 @@ import com.readingbat.kotest.TestSupport.testModule
 import com.readingbat.server.FullName
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.cookies.HttpCookies
+import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.request.get
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
@@ -73,7 +74,10 @@ fun withBrowser(
       call.respondText("ok")
     }
   }
-  createClient { install(HttpCookies) }.apply {
+  createClient {
+    install(HttpCookies)
+    install(WebSockets)
+  }.apply {
     get("/probe/login")
     block()
   }

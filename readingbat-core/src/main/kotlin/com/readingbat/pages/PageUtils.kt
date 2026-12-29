@@ -71,6 +71,7 @@ import kotlinx.html.button
 import kotlinx.html.div
 import kotlinx.html.form
 import kotlinx.html.h1
+import kotlinx.html.h2
 import kotlinx.html.id
 import kotlinx.html.li
 import kotlinx.html.link
@@ -299,6 +300,40 @@ internal object PageUtils {
   fun BODY.groupLink(challenge: Challenge) {
     addLink(challenge.groupName.value.decode(), pathOf(CHALLENGE_ROOT, challenge.languageName, challenge.groupName))
     span(classes = "px-0.5") { rawHtml("&rarr;") }
+  }
+
+  /** Names [challenge] at the top of its page, with links to its group and to the others in it. */
+  fun BODY.challengeHeading(challenge: Challenge) {
+    h2(classes = "mb-1") {
+      this@challengeHeading.groupLink(challenge)
+      +challenge.challengeName.value
+    }
+
+    span(classes = "pl-5") { this@challengeHeading.nextPrevChance(challenge, true) }
+  }
+
+  /** Links to the challenges on either side of [challenge] in its group, and to a random other one. */
+  fun BODY.nextPrevChance(challenge: Challenge, includePrev: Boolean) {
+    val challenges = challenge.challengeGroup.challenges
+    val pos = challenge.challengeGroup.indexOf(challenge.challengeName)
+
+    fun link(label: String, other: Challenge?) {
+      if (other == null)
+        +label
+      else
+        a {
+          href = pathOf(CHALLENGE_ROOT, other.languageName, other.groupName, other.challengeName)
+          +label
+        }
+    }
+
+    if (includePrev) {
+      link("prev", challenges.getOrNull(pos - 1))
+      rawHtml("${nbsp.text} | ${nbsp.text}")
+    }
+    link("next", challenges.getOrNull(pos + 1))
+    rawHtml("${nbsp.text} | ${nbsp.text}")
+    link("chance", challenges.filterIndexed { i, _ -> i != pos }.randomOrNull())
   }
 
   fun BODY.privacyPolicy(returnPath: String) =

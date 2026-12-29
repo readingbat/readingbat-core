@@ -554,6 +554,19 @@ class User {
       }
   }
 
+  /** Deletes the history of this user's answers to [challenge], for when it can't be evaluated. */
+  fun deleteHistory(challenge: Challenge) =
+    transaction {
+      with(UserAnswerHistoryTable) {
+        val answers =
+          select(md5, invocation)
+            .where { userRef eq userDbmsId }
+            .filter { it[md5] == challenge.md5(Invocation(it[invocation])) }
+            .map { it[md5] }
+        deleteWhere { (userRef eq userDbmsId) and (md5 inList answers) }
+      }
+    }
+
   /** Returns true if answer updates should be published via WebSocket, based on whether a teacher is actively monitoring. */
   fun shouldPublish(classCode: ClassCode = enrolledClassCode) =
     when {
