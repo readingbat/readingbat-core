@@ -45,8 +45,7 @@ internal object UnavailableChallengePage {
       .html {
         val languageName = challenge.languageName
         val groupName = challenge.groupName
-        val challengeName = challenge.challengeName
-        val loginPath = pathOf(CHALLENGE_ROOT, languageName, groupName, challengeName)
+        val loginPath = pathOf(CHALLENGE_ROOT, challenge.path)
 
         head { headDefault() }
 

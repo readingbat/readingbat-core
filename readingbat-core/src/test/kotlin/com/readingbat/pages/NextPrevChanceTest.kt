@@ -17,9 +17,8 @@
 
 package com.readingbat.pages
 
-import com.readingbat.dsl.ReturnType.FloatType
-import com.readingbat.dsl.readingBatContent
 import com.readingbat.pages.PageUtils.nextPrevChance
+import com.readingbat.pythonContent
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -29,17 +28,7 @@ import kotlinx.html.stream.createHTML
 
 /** Tests the links from a challenge to the others in its group. */
 class NextPrevChanceTest : StringSpec() {
-  private val content =
-    readingBatContent {
-      python {
-        for (size in [1, 3]) {
-          group("Group of $size") {
-            packageName = "testcontent"
-            repeat(size) { i -> challenge("challenge_$i") { returnType = FloatType } }
-          }
-        }
-      }
-    }
+  private val content = pythonContent(["Group of 1" to 1, "Group of 3" to 3])
 
   private fun html(size: Int, pos: Int) =
     createHTML().html { body { nextPrevChance(content.python["Group of $size"].challenges[pos], true) } }

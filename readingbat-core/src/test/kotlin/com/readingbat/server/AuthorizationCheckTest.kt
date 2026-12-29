@@ -21,11 +21,8 @@ import com.readingbat.TestData
 import com.readingbat.common.Endpoints.CLEAR_CHALLENGE_ANSWERS_ENDPOINT
 import com.readingbat.common.Endpoints.CLEAR_GROUP_ANSWERS_ENDPOINT
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
-import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
-import com.readingbat.common.KeyConstants.AUTH_KEY
-import com.readingbat.common.KeyConstants.KEY_SEP
 import com.readingbat.common.Property
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.kotest.TestSupport.testModule
@@ -46,7 +43,7 @@ class AuthorizationCheckTest : StringSpec() {
       Property.IS_PRODUCTION.setProperty("false")
     }
 
-    "clearChallengeAnswers with mismatched userId does not delete data" {
+    "clearing the answers to a challenge while signed out redirects" {
       initTestProperties()
 
       TestData.readTestContent()
@@ -54,8 +51,6 @@ class AuthorizationCheckTest : StringSpec() {
           testApplication {
             application { testModule(testContent) }
 
-            val spoofedKey =
-              "correct-answers${KEY_SEP}${AUTH_KEY}${KEY_SEP}spoofed-user-id${KEY_SEP}fake-md5"
             val response =
               client.config { followRedirects = false }
                 .post(CLEAR_CHALLENGE_ANSWERS_ENDPOINT) {
@@ -65,17 +60,15 @@ class AuthorizationCheckTest : StringSpec() {
                       LANGUAGE_NAME_PARAM to "Java",
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
                       CHALLENGE_NAME_PARAM to "StringArrayTest1",
-                      CORRECT_ANSWERS_PARAM to spoofedKey,
                     ].formUrlEncode(),
                   )
                 }
-            // Should redirect (not crash) — the spoofed key is silently ignored
             response shouldHaveStatus Found
           }
         }
     }
 
-    "clearGroupAnswers with mismatched userId does not delete data" {
+    "clearing a group's answers while signed out redirects" {
       initTestProperties()
 
       TestData.readTestContent()
@@ -83,8 +76,6 @@ class AuthorizationCheckTest : StringSpec() {
           testApplication {
             application { testModule(testContent) }
 
-            val spoofedKey =
-              "correct-answers${KEY_SEP}${AUTH_KEY}${KEY_SEP}spoofed-user-id${KEY_SEP}fake-md5"
             val response =
               client.config { followRedirects = false }
                 .post(CLEAR_GROUP_ANSWERS_ENDPOINT) {
@@ -93,11 +84,9 @@ class AuthorizationCheckTest : StringSpec() {
                     [
                       LANGUAGE_NAME_PARAM to "Java",
                       GROUP_NAME_PARAM to TestData.GROUP_NAME,
-                      CORRECT_ANSWERS_PARAM to "[\"$spoofedKey\"]",
                     ].formUrlEncode(),
                   )
                 }
-            // Should redirect (not crash) — the spoofed keys are silently ignored
             response shouldHaveStatus Found
           }
         }

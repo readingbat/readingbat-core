@@ -25,23 +25,7 @@ package com.readingbat.common
  */
 internal object KeyConstants {
   const val KEY_SEP = "|"
-  const val AUTH_KEY = "auth"
-  const val NO_AUTH_KEY = "noauth"
-  const val CORRECT_ANSWERS_KEY = "correct-answers"
 
   /** Joins the given key segments into a single composite key string separated by [KEY_SEP]. */
   fun keyOf(vararg keys: Any) = keys.joinToString(KEY_SEP) { it.toString() }
 }
-
-/** Builds the correct-answers cache key for the given user and challenge, or empty string if user is null. */
-internal fun correctAnswersKey(user: User?, challenge: com.readingbat.dsl.challenge.Challenge) =
-  user?.correctAnswersKey(challenge.languageName, challenge.groupName, challenge.challengeName) ?: ""
-
-/** Builds the correct-answers cache key for the given user and challenge path components. */
-internal fun correctAnswersKey(
-  user: User?,
-  languageName: com.readingbat.server.LanguageName,
-  groupName: com.readingbat.server.GroupName,
-  challengeName: com.readingbat.server.ChallengeName,
-) =
-  user?.correctAnswersKey(languageName, groupName, challengeName) ?: ""

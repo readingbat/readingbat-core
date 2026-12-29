@@ -41,7 +41,6 @@ import com.readingbat.common.Endpoints.PLAYGROUND_ROOT
 import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
-import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
 import com.readingbat.common.FunctionInfo
@@ -67,7 +66,6 @@ import com.readingbat.common.TwClasses
 import com.readingbat.common.User
 import com.readingbat.common.User.Companion.queryActiveTeachingClassCode
 import com.readingbat.common.WsProtocol
-import com.readingbat.common.correctAnswersKey
 import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
@@ -317,7 +315,7 @@ internal object ChallengePage {
       this@displayQuestions.processAnswers(funcInfo, challenge)
       this@displayQuestions.likeDislike(user, challenge)
       this@displayQuestions.otherLinks(challenge)
-      this@displayQuestions.clearChallengeAnswerHistoryOption(user, challenge)
+      this@displayQuestions.clearChallengeAnswerHistoryOption(challenge)
     }
 
   private fun BODY.enableWebSockets(classCode: ClassCode, challengeMd5: ChallengeMd5) {
@@ -661,14 +659,10 @@ internal object ChallengePage {
     }
   }
 
-  private fun BODY.clearChallengeAnswerHistoryOption(
-    user: User?,
-    challenge: Challenge,
-  ) {
+  private fun BODY.clearChallengeAnswerHistoryOption(challenge: Challenge) {
     val languageName = challenge.languageType.languageName
     val groupName = challenge.groupName
     val challengeName = challenge.challengeName
-    val correctAnswersKey = correctAnswersKey(user, languageName, groupName, challengeName)
 
     if (!isDbmsEnabled())
       return
@@ -688,10 +682,6 @@ internal object ChallengePage {
       hiddenInput {
         name = CHALLENGE_NAME_PARAM
         value = challengeName.value
-      }
-      hiddenInput {
-        name = CORRECT_ANSWERS_PARAM
-        value = correctAnswersKey
       }
       submitInput(classes = TwClasses.CLEAR_HISTORY) {
         value = "Clear answer history"

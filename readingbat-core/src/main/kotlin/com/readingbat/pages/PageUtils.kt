@@ -321,7 +321,7 @@ internal object PageUtils {
       if (other == null)
         +label
       else
-        addLink(label, pathOf(CHALLENGE_ROOT, other.languageName, other.groupName, other.challengeName))
+        addLink(label, pathOf(CHALLENGE_ROOT, other.path))
     }
 
     if (includePrev) {

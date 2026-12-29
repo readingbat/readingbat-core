@@ -22,11 +22,10 @@ import com.readingbat.common.ClassCode
 import com.readingbat.common.User
 import com.readingbat.common.nowInstant
 import com.readingbat.createUser
-import com.readingbat.dsl.ReturnType.FloatType
 import com.readingbat.dsl.challenge.Challenge
-import com.readingbat.dsl.readingBatContent
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
+import com.readingbat.pythonContent
 import com.readingbat.server.UserChallengeInfoTable
 import com.readingbat.server.userChallengeInfoIndex
 import com.readingbat.withBrowser
@@ -47,17 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** Tests the check marks for completed challenges on the language and group pages. */
 class ProgressChecksTest : StringSpec() {
-  private val content =
-    readingBatContent {
-      python {
-        for ((group, size) in SIZES) {
-          group(group) {
-            packageName = "testcontent"
-            repeat(size) { i -> challenge("challenge_$i") { returnType = FloatType } }
-          }
-        }
-      }
-    }
+  private val content = pythonContent(SIZES)
 
   private val statements = CopyOnWriteArrayList<String>()
 

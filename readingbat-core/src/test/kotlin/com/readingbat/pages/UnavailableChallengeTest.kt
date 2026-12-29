@@ -23,7 +23,6 @@ import com.readingbat.common.Constants.GROUP_SRC
 import com.readingbat.common.Constants.LANG_SRC
 import com.readingbat.common.Constants.NO
 import com.readingbat.common.Constants.RESP
-import com.readingbat.common.Constants.UNANSWERED
 import com.readingbat.common.Constants.YES
 import com.readingbat.common.Endpoints.CHALLENGE_GROUP_ENDPOINT
 import com.readingbat.common.Endpoints.CHALLENGE_ROOT
@@ -37,7 +36,6 @@ import com.readingbat.common.Endpoints.WS_ROOT
 import com.readingbat.common.Endpoints.classSummaryEndpoint
 import com.readingbat.common.Endpoints.studentSummaryEndpoint
 import com.readingbat.common.FormFields.CHALLENGE_NAME_PARAM
-import com.readingbat.common.FormFields.CORRECT_ANSWERS_PARAM
 import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
 import com.readingbat.common.User
@@ -51,6 +49,7 @@ import com.readingbat.dsl.LanguageType.Java
 import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
+import com.readingbat.pages.ChallengePage.fetchPreviousResponses
 import com.readingbat.server.GroupName
 import com.readingbat.server.ws.ChallengeWs.classTargetName
 import com.readingbat.server.ws.ChallengeWs.singleServerWsFlow
@@ -59,8 +58,6 @@ import com.readingbat.withBrowser
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.collections.shouldHaveSize
-import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.HttpClient
@@ -100,6 +97,7 @@ class UnavailableChallengeTest : StringSpec() {
   private val brokenChallenge = working.java[GROUP_NAME][BROKEN]
   private val otherChallenge = working.java[GROUP_NAME][OTHER]
   private val otherGroupChallenge = working.kotlin[KOTLIN_GROUP_NAME][OTHER_KT]
+  private val answered = [brokenChallenge, otherChallenge, otherGroupChallenge]
 
   /** A teacher, and a student in the teacher's class who has answered these challenges while they worked. */
   private inner class Classroom {
@@ -110,13 +108,16 @@ class UnavailableChallengeTest : StringSpec() {
     init {
       teacher.addClassCode(classCode, "Class ${classCode.classCode}")
       student.enrollInClass(classCode)
-      withBrowser(working, student) {
-        for (challenge in [brokenChallenge, otherChallenge, otherGroupChallenge]) {
-          answer(challenge, challenge.functionInfo().correctAnswers.dropLast(1) + "wrong")
-        }
-      }
+      answerAll(student)
     }
   }
+
+  private fun answerAll(user: User) =
+    withBrowser(working, user) {
+      for (challenge in answered) {
+        answer(challenge, challenge.functionInfo().correctAnswers.dropLast(1) + "wrong")
+      }
+    }
 
   private suspend fun HttpClient.answer(challenge: Challenge, answers: List<String>) =
     submitForm(
@@ -156,7 +157,6 @@ class UnavailableChallengeTest : StringSpec() {
       parameters {
         append(LANGUAGE_NAME_PARAM, Java.languageName.value)
         append(GROUP_NAME_PARAM, GROUP_NAME)
-        append(CORRECT_ANSWERS_PARAM, "[]")
       },
     ).headers["Location"].orEmpty()
 
@@ -168,20 +168,16 @@ class UnavailableChallengeTest : StringSpec() {
         append(LANGUAGE_NAME_PARAM, challenge.languageName.value)
         append(GROUP_NAME_PARAM, challenge.groupName.value)
         append(CHALLENGE_NAME_PARAM, challenge.challengeName.value)
-        append(CORRECT_ANSWERS_PARAM, "")
       },
     ).headers["Location"].orEmpty()
 
-  /** What the class sees of each answer that this user gave to [challenge]. */
-  private suspend fun User.results(challenge: Challenge) =
-    challenge.functionInfo().invocations.map {
-      val history = answerHistory(challenge.md5(it), it)
-      when {
-        history.correct -> YES
-        history.incorrectAttempts > 0 -> NO
-        else -> UNANSWERED
-      }
-    }
+  /** Checks that these are the only challenges that this user has anything saved for. */
+  private suspend fun User.shouldHaveAnswersTo(vararg challenges: Challenge) {
+    invocations() shouldContainExactlyInAnyOrder
+      challenges.flatMap { challenge -> challenge.functionInfo().invocations.map { challenge.md5(it) } }
+    // What fills in the page again is saved with the check mark and the like
+    answered.filter { fetchPreviousResponses(this, it).isNotEmpty() } shouldContainExactly challenges.toList()
+  }
 
   init {
     beforeSpec {
@@ -257,15 +253,13 @@ class UnavailableChallengeTest : StringSpec() {
 
     "clearing a group's answers deletes them all, and no others" {
       with(Classroom()) {
-        student.results(brokenChallenge) shouldContainExactly [YES, YES, NO]
-        student.results(otherChallenge) shouldContainExactly [YES, YES, NO]
+        val classmate = createUser("classmate").also { answerAll(it) }
+        student.shouldHaveAnswersTo(brokenChallenge, otherChallenge, otherGroupChallenge)
 
         withBrowser(broken, student) { clearGroupAnswers() shouldContain "Answers+cleared" }
 
-        student.results(brokenChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
-        student.results(otherChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
-        student.results(otherGroupChallenge).first() shouldBe YES
-        student.invocations() shouldHaveSize otherGroupChallenge.functionInfo().invocationCount
+        student.shouldHaveAnswersTo(otherGroupChallenge)
+        classmate.shouldHaveAnswersTo(brokenChallenge, otherChallenge, otherGroupChallenge)
       }
     }
 
@@ -273,8 +267,7 @@ class UnavailableChallengeTest : StringSpec() {
       with(Classroom()) {
         withBrowser(broken, student) { clearAnswers(brokenChallenge) shouldContain "Answers+cleared" }
 
-        student.results(brokenChallenge) shouldContainExactly [UNANSWERED, UNANSWERED, UNANSWERED]
-        student.results(otherChallenge) shouldContainExactly [YES, YES, NO]
+        student.shouldHaveAnswersTo(otherChallenge, otherGroupChallenge)
       }
     }
 
@@ -303,8 +296,9 @@ class UnavailableChallengeTest : StringSpec() {
             }
           withBrowser(working, student) { clearAnswers(otherChallenge) }
 
-          val (answers, likes) = updates.await().partition { it.pubSubTopic == PubSubTopic.USER_ANSWERS }
-          answers
+          // One for each answer, and one for the like
+          updates.await()
+            .filter { it.pubSubTopic == PubSubTopic.USER_ANSWERS }
             .map { Json.parseToJsonElement(it.jsonArgs).jsonObject.getValue(WsProtocol.HISTORY_FIELD).jsonObject }
             .map {
               it.getValue(WsProtocol.INVOCATION_FIELD).jsonPrimitive.content to it.getValue(WsProtocol.ANSWERS_FIELD)
@@ -312,7 +306,6 @@ class UnavailableChallengeTest : StringSpec() {
             .shouldContainExactlyInAnyOrder(
               otherChallenge.functionInfo().invocations.map { it.value to JsonPrimitive("") },
             )
-          likes shouldHaveSize 1
         }
       }
     }
