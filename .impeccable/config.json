@@ -3,7 +3,8 @@
     "ignoreRules": [],
     "ignoreFiles": [
       "website/readingbat-core/site/**",
-      "readingbat-core/src/main/resources/static/tailwind.css"
+      "readingbat-core/src/main/resources/static/tailwind.css",
+      "readingbat-core/src/main/resources/static/prism/*-prism.css"
     ],
     "ignoreValues": [
       {
