@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **One challenge that can't be evaluated no longer breaks other pages.** The student summary for its language, the class summary for its group, their live updates, and "Clear answers" for its group all failed with it. The summaries now leave its answers out, and clearing the group's answers clears them too
+- **A teacher's group page, class summary and student summary no longer miss their last update on a busy server.** The server could close the connection before it had sent everything, which left the last challenge without its numbers
 - **A challenge whose script fails or never ends is run once, not on every visit.** A script in an endless loop can't be stopped, and each visit to its challenge started another, which used a CPU until the server exited. The server now remembers the failure until the challenge's source changes or "Reset ReadingBat Content" is used, and visitors who open a challenge at the same time share one evaluation. The first script still runs until the server exits
 - **The new `challenge_evaluation_failed_count` metric counts challenges the server couldn't evaluate** after loading content. They were only logged, and `content_build_failed_count` doesn't include them
 

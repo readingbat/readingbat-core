@@ -58,6 +58,7 @@ import com.readingbat.withBrowser
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import io.ktor.client.HttpClient
@@ -67,6 +68,7 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.parameters
+import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineStart
@@ -139,6 +141,8 @@ class UnavailableChallengeTest : StringSpec() {
         for (frame in incoming) {
           if (frame is Frame.Text) updates += Json.parseToJsonElement(frame.readText()).jsonObject
         }
+        // Without the server's own reason, the connection was cut off, which can lose the last updates
+        closeReason.await()?.knownReason shouldBe CloseReason.Codes.GOING_AWAY
       }
     }
     return updates

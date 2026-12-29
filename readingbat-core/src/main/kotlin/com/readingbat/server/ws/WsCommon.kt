@@ -132,6 +132,16 @@ object WsCommon {
   }
 
   /**
+   * Closes a session that has sent all its updates, once they are written. [closeChannels] alone doesn't wait for them:
+   * the handler ends with the cancellation of [incoming][DefaultWebSocketServerSession.incoming], and Ktor then cuts the
+   * connection off with the last ones unsent.
+   */
+  suspend fun DefaultWebSocketServerSession.closeAfterSending() {
+    close(CloseReason(CloseReason.Codes.GOING_AWAY, "All updates sent"))
+    closeChannels()
+  }
+
+  /**
    * Translates an [InvalidRequestException] thrown while validating a teacher-facing WebSocket
    * request (missing/invalid params, unknown language/group, failed class-ownership authorization)
    * into a logged rejection and a distinct [VIOLATED_POLICY][CloseReason.Codes.VIOLATED_POLICY]
