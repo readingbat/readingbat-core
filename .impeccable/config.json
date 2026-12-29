@@ -11,6 +11,15 @@
         "value": "consolas",
         "createdAt": "2026-12-21T05:11:50.912Z",
         "reason": "User confirmed Consolas is intentional: the stock Prism theme's code font"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "readingbat-core/src/main/resources/css/tailwind-input.css"
+        ],
+        "createdAt": "2026-12-29T02:53:34.721Z",
+        "reason": "User confirmed the 10px code stripe is intentional: DESIGN.md documents it as a label"
       }
     ]
   }
