@@ -74,6 +74,7 @@ import com.readingbat.pages.PageUtils.addLink
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
 import com.readingbat.pages.PageUtils.challengeHeading
+import com.readingbat.pages.PageUtils.confirmJs
 import com.readingbat.pages.PageUtils.enrolleesDesc
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
@@ -670,7 +671,7 @@ internal object ChallengePage {
     form(classes = "m-0") {
       action = CLEAR_CHALLENGE_ANSWERS_ENDPOINT
       method = FormMethod.post
-      onSubmit = """return confirm('Are you sure you want to clear your previous answers for "$challengeName"?')"""
+      onSubmit = confirmJs("""Are you sure you want to clear your previous answers for "$challengeName"?""")
       hiddenInput {
         name = LANGUAGE_NAME_PARAM
         value = languageName.value

@@ -87,6 +87,7 @@ import kotlinx.html.submitInput
 import kotlinx.html.title
 import kotlinx.html.ul
 import kotlinx.html.unsafe
+import org.apache.commons.text.StringEscapeUtils.escapeEcmaScript
 
 /**
  * Shared utility functions for server-side HTML page generation using kotlinx.html.
@@ -373,7 +374,7 @@ internal object PageUtils {
     form(classes = "m-0") {
       action = endpoint
       method = FormMethod.get
-      onSubmit = "return confirm('$msg')"
+      onSubmit = confirmJs(msg)
       submitInput(classes = "align-middle mt-px mb-0") {
         value = text
       }
@@ -435,5 +436,10 @@ internal object PageUtils {
     }
   }
 
-  fun encodeUriElems(vararg elems: Any) = elems.joinToString("+'/'+") { "encodeURIComponent('$it')" }
+  /** Returns the script for a path of these elements. */
+  fun encodeUriElems(vararg elems: Any) =
+    elems.joinToString("+'/'+") { "encodeURIComponent('${escapeEcmaScript(it.toString())}')" }
+
+  /** Returns an `onSubmit` handler that asks [question] and doesn't send the form unless the answer is yes. */
+  fun confirmJs(question: String) = "return confirm('${escapeEcmaScript(question)}')"
 }

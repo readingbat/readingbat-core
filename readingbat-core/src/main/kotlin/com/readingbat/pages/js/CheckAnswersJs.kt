@@ -100,9 +100,22 @@ internal object CheckAnswersJs {
         document.getElementById('$NEXTPREVCHANCE_ID').style.display = "none";
       }
       else if(re.readyState == 4) {  // done
+        document.getElementById('$SPINNER_ID').innerText = '';
+
+        let results;
+        try {
+          results = JSON.parse(re.responseText);
+        }
+        catch(err) {
+          // An error or login page, or nothing at all if the connection was lost
+          console.log(err.message);
+          document.getElementById('$STATUS_ID').innerText =
+            'Your answers could not be checked. Reload the page and try again.';
+          return;
+        }
+
         let success = true;
         let correctCount = 0;
-        let results = JSON.parse(re.responseText);
         for (let i = 0; i < results.length; i++) {
           let x = document.getElementById("$FEEDBACK_ID"+i);
           if (results[i][0] == ${NOT_ANSWERED.value}) {
@@ -123,7 +136,6 @@ internal object CheckAnswersJs {
           }
         }
 
-        document.getElementById('$SPINNER_ID').innerText = '';
         document.getElementById('$STATUS_ID').innerText =
           success ? '' : correctCount + " of " + results.length + " correct.";
         document.getElementById('$SUCCESS_ID').innerText = success ? "Success! Congratulations!" : "";

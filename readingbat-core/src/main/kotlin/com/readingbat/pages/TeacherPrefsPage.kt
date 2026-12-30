@@ -47,6 +47,7 @@ import com.readingbat.pages.HelpAndLogin.helpAndLogin
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyTitle
 import com.readingbat.pages.PageUtils.clickButtonScript
+import com.readingbat.pages.PageUtils.confirmJs
 import com.readingbat.pages.PageUtils.displayMessage
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
@@ -281,7 +282,7 @@ internal object TeacherPrefsPage {
             form(classes = "m-0") {
               action = TEACHER_PREFS_ENDPOINT
               method = FormMethod.post
-              onSubmit = "return confirm('Are you sure you want to delete class ${classCode.toDisplayString()}?')"
+              onSubmit = confirmJs("Are you sure you want to delete class ${classCode.toDisplayString()}?")
               hiddenInput {
                 name = CLASS_CODE_NAME_PARAM
                 value = classCode.displayedValue

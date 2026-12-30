@@ -59,15 +59,20 @@ internal data class ContentSnapshot(
   }
 
   /**
-   * Returns a copy in which each challenge that has no answers yet has the version that [previous] served under its
-   * name, to go on serving if the new one can't be evaluated.
+   * Returns a copy in which each challenge that has no answers yet has the version that [previous] served, to go on
+   * serving if the new one can't be evaluated. That is the version from the same source file, whatever its group is
+   * called now, or if there is none, from the challenge of the same name.
    */
   fun withOldVersionsFrom(previous: ContentSnapshot?): ContentSnapshot {
-    val known =
-      previous?.groups.orEmpty()
-        .flatMap { group -> group.challenges.map { group.idOf(it) to (it.evaluated ?: it.oldVersion) } }
-        .toMap()
-    return mapChallenges { if (it.evaluated == null) it.copy(oldVersion = known[idOf(it)]) else it }
+    val served =
+      previous?.groups.orEmpty().flatMap { group ->
+        group.challenges.mapNotNull { c -> (c.evaluated ?: c.oldVersion)?.let { Triple(group, c, it) } }
+      }
+    val byFile = served.associate { (group, challenge, version) -> group.fileOf(challenge) to version }
+    val byName = served.associate { (group, challenge, version) -> group.idOf(challenge) to version }
+    return mapChallenges {
+      if (it.evaluated == null) it.copy(oldVersion = byFile[fileOf(it)] ?: byName[idOf(it)]) else it
+    }
   }
 
   /** Gives the challenges in [content], which was made from this, their old versions. */
@@ -116,6 +121,9 @@ internal data class GroupSnapshot(
   val groupName get() = GroupName(name)
 
   fun idOf(challenge: ChallengeSnapshot) = Triple(languageType, name, challenge.name)
+
+  /** Identifies the source file of [challenge]. */
+  fun fileOf(challenge: ChallengeSnapshot): List<Any> = [repo, srcPath, packageName, challenge.fileName]
 
   fun addTo(content: ReadingBatContent) {
     val source =

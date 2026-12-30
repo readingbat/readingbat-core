@@ -41,6 +41,7 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.posts.ChallengeHistory
 import com.readingbat.posts.LikeDislike
+import com.readingbat.posts.UserAnswerQueue
 import com.readingbat.server.BrowserSessionsTable
 import com.readingbat.server.ClassesTable
 import com.readingbat.server.EnrolleesTable
@@ -509,26 +510,29 @@ class User {
   /**
    * Deletes this user's answers to [challenges], with their check marks and likes, and clears them from the page of a
    * teacher who is watching. Finds the answers by the invocations saved with them, so that no challenge has to be
-   * evaluated.
+   * evaluated. Waits its turn with the user's saves, since one that had already read the old answers would write them
+   * back.
    */
   suspend fun clearAnswers(challenges: List<Challenge>) {
     val cleared =
-      transaction {
-        with(UserChallengeInfoTable) {
-          deleteWhere { (userRef eq userDbmsId) and (md5 inList challenges.map { it.md5() }) }
-        }
+      UserAnswerQueue.submitForUser(userDbmsId) {
+        transaction {
+          with(UserChallengeInfoTable) {
+            deleteWhere { (userRef eq userDbmsId) and (md5 inList challenges.map { it.md5() }) }
+          }
 
-        with(UserAnswerHistoryTable) {
-          val saved =
-            select(md5, invocation)
-              .where { userRef eq userDbmsId }
-              .associate { it[md5] to Invocation(it[invocation]) }
-          val answers =
-            challenges.associateWith { challenge ->
-              saved.filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
-            }
-          deleteWhere { (userRef eq userDbmsId) and (md5 inList answers.values.flatMap { it.keys }) }
-          answers.mapValues { (_, found) -> found.values }
+          with(UserAnswerHistoryTable) {
+            val saved =
+              select(md5, invocation)
+                .where { userRef eq userDbmsId }
+                .associate { it[md5] to Invocation(it[invocation]) }
+            val answers =
+              challenges.associateWith { challenge ->
+                saved.filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
+              }
+            deleteWhere { (userRef eq userDbmsId) and (md5 inList answers.values.flatMap { it.keys }) }
+            answers.mapValues { (_, found) -> found.values }
+          }
         }
       }
 

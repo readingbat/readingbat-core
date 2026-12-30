@@ -13,11 +13,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **"Clear answer history" deletes the answers.** It used to keep a blank answer for each question, even for challenges the student had never tried, so a teacher's group page counted that student as having started them all
 - **"# that started" on a teacher's group page counts only students who have given an answer.** It also counted those who left every box empty, or who had cleared their answers. "Avg correct" is the average over the students who started, so it can go up
 
+### Removed
+
+- `User.resetHistory`, `User.correctAnswersKey`, and `User.challengeAnswersKey`. `User.clearAnswers` replaces `resetHistory`: it takes the challenges to clear, and deletes their answers, check marks, and likes. The keys were only for the forms that cleared answers, which no longer need them
+
+### Security
+
+- **A crafted link to a class summary could run script in the account of the teacher who opened it.** The page put the link's group name into its own script unescaped. It now uses only the names of groups that exist, and escapes them. Sending such a link took the class code, which every enrolled student has. All earlier versions since 1.3.0 are affected, so upgrade if teachers use your site
+
 ### Fixed
 
+- **Deleting a class asks first even if its description has an apostrophe.** The apostrophe broke the prompt's script, so the browser deleted the class at once. The prompts for clearing a group's or a challenge's answers had the same problem with their names
+- **Checking answers no longer hangs on "Checking answers..."** when the server replies with a page instead of the results, as it does once the login has expired or the challenge is gone, or doesn't reply at all. The page now asks the student to reload it and try again
 - **One challenge that can't be evaluated no longer breaks other pages.** The student summary for its language, the class summary for its group, their live updates, and "Clear answers" for its group all failed with it. The summaries now leave its answers out, and clearing the group's answers clears them too
 - **A teacher's group page, class summary and student summary no longer miss their last update on a busy server.** The server could close the connection before it had sent everything, which left the last challenge without its numbers
-- **A challenge whose script fails or never ends is run once, not on every visit.** A script in an endless loop can't be stopped, and each visit to its challenge started another, which used a CPU until the server exited. The server now remembers the failure until the challenge's source changes or "Reset ReadingBat Content" is used, and visitors who open a challenge at the same time share one evaluation. The first script still runs until the server exits
+- **A challenge whose script fails or never ends is run once, not on every visit.** A script in an endless loop can't be stopped, and each visit to its challenge started another, which used a CPU until the server exited. The server now remembers a script that ran out of time until the challenge's source changes or "Reset ReadingBat Content" is used, and visitors who open a challenge at the same time share one evaluation. The first script still runs until the server exits. After any other failure the challenge is tried again an hour later, since the cause may have passed
 - **The new `challenge_evaluation_failed_count` metric counts challenges the server couldn't evaluate** after loading content. They were only logged, and `content_build_failed_count` doesn't include them
 
 ## [3.9.0] - 2026-12-23

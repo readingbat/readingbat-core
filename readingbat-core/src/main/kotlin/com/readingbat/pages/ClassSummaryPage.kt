@@ -193,7 +193,8 @@ internal object ClassSummaryPage {
             invocationCounts,
           )
 
-          if (enrollees.isNotEmpty() && languageName.isValid() && groupName.isValid())
+          // The names go into a script, so they have to be ones that the content has, not just any in the link
+          if (enrollees.isNotEmpty() && hasGroupName)
             enableWebSockets(languageName, groupName, classCode)
 
           backLink(returnPath)

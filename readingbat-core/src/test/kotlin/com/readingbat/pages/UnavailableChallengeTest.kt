@@ -17,6 +17,7 @@
 
 package com.readingbat.pages
 
+import com.pambrose.common.exposed.upsert
 import com.readingbat.common.ClassCode
 import com.readingbat.common.Constants.CHALLENGE_SRC
 import com.readingbat.common.Constants.GROUP_SRC
@@ -40,6 +41,7 @@ import com.readingbat.common.FormFields.GROUP_NAME_PARAM
 import com.readingbat.common.FormFields.LANGUAGE_NAME_PARAM
 import com.readingbat.common.User
 import com.readingbat.common.WsProtocol
+import com.readingbat.common.nowInstant
 import com.readingbat.createUser
 import com.readingbat.dsl.GitHubTestContent
 import com.readingbat.dsl.GitHubTestContent.JAVA_DIR
@@ -50,7 +52,10 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.pages.ChallengePage.fetchPreviousResponses
+import com.readingbat.posts.UserAnswerQueue
 import com.readingbat.server.GroupName
+import com.readingbat.server.UserAnswerHistoryTable
+import com.readingbat.server.userAnswerHistoryIndex
 import com.readingbat.server.ws.ChallengeWs.classTargetName
 import com.readingbat.server.ws.ChallengeWs.singleServerWsFlow
 import com.readingbat.server.ws.PubSubCommandsWs.PubSubTopic
@@ -71,19 +76,25 @@ import io.ktor.http.parameters
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.seconds
 
 /** Tests what works without a challenge that can't be evaluated and has no old version, and clearing answers. */
@@ -272,6 +283,42 @@ class UnavailableChallengeTest : StringSpec() {
         withBrowser(broken, student) { clearAnswers(brokenChallenge) shouldContain "Answers+cleared" }
 
         student.shouldHaveAnswersTo(otherChallenge, otherGroupChallenge)
+      }
+    }
+
+    "a save that is still running when its answers are cleared doesn't bring them back" {
+      with(Classroom()) {
+        val invocation = otherChallenge.functionInfo().invocations.first()
+        val historyMd5 = otherChallenge.md5(invocation)
+        val hasRead = CompletableDeferred<Unit>()
+        val canWrite = CountDownLatch(1)
+        coroutineScope {
+          launch(Dispatchers.IO) {
+            // Reads the history and writes it back, as a save does, but not before the answers have been cleared
+            UserAnswerQueue.submitForUser(student.userDbmsId) {
+              transaction {
+                val history = student.answerHistoryInTransaction(historyMd5, invocation)
+                hasRead.complete(Unit)
+                canWrite.await()
+                UserAnswerHistoryTable.upsert(conflictIndex = userAnswerHistoryIndex) { row ->
+                  row[userRef] = student.userDbmsId
+                  row[md5] = historyMd5
+                  row[this.invocation] = invocation.value
+                  row[updated] = nowInstant()
+                  row[correct] = history.correct
+                  row[incorrectAttempts] = history.incorrectAttempts
+                  row[historyJson] = Json.encodeToString(history.answers)
+                }
+              }
+            }
+          }
+          hasRead.await()
+          val clear = launch(Dispatchers.IO) { student.clearAnswers([otherChallenge]) }
+          // If the clear waits for the save, as it should, it can't finish yet
+          withTimeoutOrNull(1.seconds) { clear.join() }
+          canWrite.countDown()
+        }
+        student.shouldHaveAnswersTo(brokenChallenge, otherGroupChallenge)
       }
     }
 
