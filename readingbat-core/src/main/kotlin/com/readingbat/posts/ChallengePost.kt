@@ -56,9 +56,7 @@ import com.readingbat.server.LanguageName
 import com.readingbat.server.LanguageName.Companion.getLanguageName
 import com.readingbat.server.PageResult
 import com.readingbat.server.ServerUtils.paramMap
-import com.readingbat.server.UserAnswerHistoryTable
 import com.readingbat.server.UserChallengeInfoTable
-import com.readingbat.server.userAnswerHistoryIndex
 import com.readingbat.server.userChallengeInfoIndex
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.http.ContentType
@@ -339,19 +337,7 @@ internal object ChallengePost {
             }
 
             // Save the history of each answer on a per-invocation basis
-            pairs.forEach { (historyMd5, history) ->
-              with(UserAnswerHistoryTable) {
-                upsert(conflictIndex = userAnswerHistoryIndex) { row ->
-                  row[userRef] = user.userDbmsId
-                  row[md5] = historyMd5
-                  row[invocation] = history.invocation.value
-                  row[updated] = nowInstant()
-                  row[correct] = history.correct
-                  row[incorrectAttempts] = history.incorrectAttempts
-                  row[historyJson] = Json.encodeToString(history.answers)
-                }
-              }
-            }
+            pairs.forEach { (historyMd5, history) -> user.saveAnswerHistoryInTransaction(historyMd5, history) }
 
             pairs
           }

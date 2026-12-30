@@ -45,6 +45,7 @@ import com.readingbat.pages.HelpAndLogin.helpAndLogin
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyTitle
 import com.readingbat.pages.PageUtils.clickButtonScript
+import com.readingbat.pages.PageUtils.confirmJs
 import com.readingbat.pages.PageUtils.displayMessage
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
@@ -78,7 +79,6 @@ import kotlinx.html.table
 import kotlinx.html.td
 import kotlinx.html.textInput
 import kotlinx.html.tr
-import org.apache.commons.text.StringEscapeUtils.escapeEcmaScript
 
 /**
  * Generates the user preferences page at `/userprefs`.
@@ -91,19 +91,13 @@ internal object UserPrefsPage {
   private val logger = KotlinLogging.logger {}
   private const val JOIN_CLASS_BUTTON = "JoinClassButton"
 
-  /**
-   * Builds the inline `onSubmit` confirmation for account deletion. The email is user-controlled
-   * and embedded in a single-quoted JS string, so it is escaped with [escapeEcmaScript].
-   */
+  /** Builds the inline `onSubmit` confirmation for account deletion. */
   internal fun deleteAccountConfirmJs(email: String): String =
-    "return confirm('Are you sure you want to permanently delete the account for ${escapeEcmaScript(email)} ?')"
+    confirmJs("Are you sure you want to permanently delete the account for $email ?")
 
-  /**
-   * Builds the inline `onSubmit` confirmation for withdrawing from a class. The class display
-   * string includes the teacher-set description, so it is escaped with [escapeEcmaScript].
-   */
+  /** Builds the inline `onSubmit` confirmation for withdrawing from a class. */
   internal fun withdrawConfirmJs(displayStr: String): String =
-    "return confirm('Are you sure you want to withdraw from class ${escapeEcmaScript(displayStr)}?')"
+    confirmJs("Are you sure you want to withdraw from class $displayStr?")
 
   fun RoutingContext.userPrefsPage(
     content: ReadingBatContent,

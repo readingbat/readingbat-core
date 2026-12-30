@@ -45,23 +45,36 @@ class ClassSummaryPageTest : StringSpec() {
     }
 
     "a class summary puts only the names of real groups in its script" {
-      val teacher = createUser("teacher")
-      val classCode = ClassCode.newClassCode()
-      teacher.addClassCode(classCode, "Class ${classCode.classCode}")
-      createUser("student").enrollInClass(classCode)
-
-      withBrowser(TestData.readTestContent(), teacher, classCode) {
-        suspend fun page(name: String): String {
-          val groupName = GroupName(name.encodeURLParameter())
-          return get(classSummaryEndpoint(classCode, Java.languageName, groupName)).bodyAsText()
-        }
-
+      withSummary(isActive = true) { page ->
         page(TestData.GROUP_NAME) shouldContain LIVE_UPDATES
 
-        val page = page("x'); alert(1); ('")
-        page shouldContain "Class Summary"
-        page shouldNotContain "alert(1)"
-        page shouldNotContain LIVE_UPDATES
+        val badPage = page("x'); alert(1); ('")
+        badPage shouldContain "Class Summary"
+        badPage shouldNotContain "alert(1)"
+        badPage shouldNotContain LIVE_UPDATES
+      }
+    }
+
+    "a class summary asks for live updates only for the active class, since no other shows the answers" {
+      withSummary(isActive = false) { page ->
+        val summary = page(TestData.GROUP_NAME)
+        summary shouldContain "Class Summary"
+        summary shouldNotContain LIVE_UPDATES
+      }
+    }
+  }
+
+  /** Runs [block] with what gets a teacher's summary of a class with a student in it, for the group of a given name. */
+  private fun withSummary(isActive: Boolean, block: suspend (suspend (String) -> String) -> Unit) {
+    val teacher = createUser("teacher")
+    val classCode = ClassCode.newClassCode()
+    teacher.addClassCode(classCode, "Class ${classCode.classCode}")
+    createUser("student").enrollInClass(classCode)
+
+    withBrowser(TestData.readTestContent(), teacher, classCode.takeIf { isActive }) {
+      block { name ->
+        val groupName = GroupName(name.encodeURLParameter())
+        get(classSummaryEndpoint(classCode, Java.languageName, groupName)).bodyAsText()
       }
     }
   }

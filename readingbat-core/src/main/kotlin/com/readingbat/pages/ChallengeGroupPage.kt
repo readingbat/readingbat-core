@@ -126,7 +126,7 @@ internal object ChallengeGroupPage {
             a(classes = "text-[110%] pl-0.5") {
               href = challengePath
               if (user == null) {
-                onClick = "openOAuthModal('$challengePath'); return false;"
+                onClick = "openOAuthModal(this.getAttribute('href')); return false;"
               }
               +challengeName.value
             }

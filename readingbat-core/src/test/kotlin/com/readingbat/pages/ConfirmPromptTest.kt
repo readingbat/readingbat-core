@@ -17,13 +17,11 @@
 
 package com.readingbat.pages
 
+import com.readingbat.TestData
 import com.readingbat.common.ClassCode
 import com.readingbat.common.Endpoints.CHALLENGE_ROOT
 import com.readingbat.common.Endpoints.TEACHER_PREFS_ENDPOINT
 import com.readingbat.createUser
-import com.readingbat.dsl.GitHubTestContent
-import com.readingbat.dsl.GitHubTestContent.JAVA_DIR
-import com.readingbat.dsl.readingBatContent
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.withBrowser
@@ -39,15 +37,11 @@ import io.ktor.http.encodeURLPathPart
  */
 class ConfirmPromptTest : StringSpec() {
   private val content =
-    GitHubTestContent.sources().whileCurrent {
-      readingBatContent {
-        repo = GitHubTestContent.repo.toRepo()
-        java {
-          srcPath = "src/test/java"
-          group("Bob's Group") {
-            packageName = JAVA_DIR.removePrefix("src/test/java/")
-            challenge("Bob's Challenge") { fileName = "StringListTest1.java" }
-          }
+    TestData.readTestContent().apply {
+      java {
+        group("Bob's Group") {
+          packageName = "com.readingbat.testcontent"
+          challenge("Bob's Challenge") { fileName = "StringArrayTest1.java" }
         }
       }
     }

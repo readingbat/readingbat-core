@@ -48,6 +48,7 @@ import com.readingbat.pages.ClassSummaryPage.STATS
 import com.readingbat.pages.HelpAndLogin.helpAndLogin
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyTitle
+import com.readingbat.pages.PageUtils.confirmJs
 import com.readingbat.pages.PageUtils.encodeUriElems
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
@@ -77,7 +78,6 @@ import kotlinx.html.table
 import kotlinx.html.td
 import kotlinx.html.th
 import kotlinx.html.tr
-import org.apache.commons.text.StringEscapeUtils.escapeEcmaScript
 
 /**
  * Generates the individual student summary page at `/studentsummary`.
@@ -164,15 +164,9 @@ internal object StudentSummaryPage {
       }
   }
 
-  /**
-   * Builds the inline `onSubmit` confirmation handler for the remove-from-class button.
-   *
-   * The student name is user-controlled and is embedded inside a single-quoted JS string literal,
-   * so it is escaped with [escapeEcmaScript] to neutralize quotes and other JS metacharacters and
-   * prevent script injection into the teacher's page.
-   */
+  /** Builds the inline `onSubmit` confirmation handler for the remove-from-class button. */
   internal fun confirmRemovalScript(studentName: String): String =
-    "return confirm('Are you sure you want to remove ${escapeEcmaScript(studentName)} from the class?')"
+    confirmJs("Are you sure you want to remove $studentName from the class?")
 
   internal fun BODY.removeFromClassButton(student: User, studentName: String) {
     form(classes = "m-0") {

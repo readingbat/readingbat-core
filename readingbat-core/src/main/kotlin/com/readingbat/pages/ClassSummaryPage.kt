@@ -150,6 +150,8 @@ internal object ClassSummaryPage {
         val hasGroupName = groupName.isDefined(content, languageName)
         val activeTeachingClassCode = queryActiveTeachingClassCode(user)
         val enrollees = classCode.fetchEnrollees()
+        // Only the active class's summary shows the answers, and only for a group that the content has
+        val showDetail = hasGroupName && classCode == activeTeachingClassCode
 
         head {
           headDefault()
@@ -186,15 +188,14 @@ internal object ClassSummaryPage {
             content,
             enrollees,
             classCode,
-            activeTeachingClassCode,
             hasGroupName,
+            showDetail,
             languageName,
             groupName,
             invocationCounts,
           )
 
-          // The names go into a script, so they have to be ones that the content has, not just any in the link
-          if (enrollees.isNotEmpty() && hasGroupName)
+          if (enrollees.isNotEmpty() && showDetail)
             enableWebSockets(languageName, groupName, classCode)
 
           backLink(returnPath)
@@ -344,15 +345,13 @@ internal object ClassSummaryPage {
     content: ReadingBatContent,
     enrollees: List<User>,
     classCode: ClassCode,
-    activeClassCode: ClassCode,
     hasGroup: Boolean,
+    showDetail: Boolean,
     languageName: LanguageName,
     groupName: GroupName,
     invocationCounts: Map<ChallengeName, Int>,
   ) =
     div(classes = TwClasses.INDENT_2EM) {
-      val showDetail = hasGroup && classCode == activeClassCode
-
       if (enrollees.isNotEmpty()) {
         table(classes = "border-separate border-spacing-x-[15px] border-spacing-y-[5px]") {
           tr {
@@ -366,7 +365,7 @@ internal object ClassSummaryPage {
                   th {
                     challenge.challengeName.value
                       .also {
-                        if (classCode == activeClassCode)
+                        if (showDetail)
                           a(classes = TwClasses.UNDERLINE) {
                             href = pathOf(CHALLENGE_ROOT, languageName, groupName, challenge.challengeName)
                             +it

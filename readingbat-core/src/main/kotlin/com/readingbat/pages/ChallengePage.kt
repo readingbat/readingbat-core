@@ -75,6 +75,7 @@ import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
 import com.readingbat.pages.PageUtils.challengeHeading
 import com.readingbat.pages.PageUtils.confirmJs
+import com.readingbat.pages.PageUtils.encodeUriElems
 import com.readingbat.pages.PageUtils.enrolleesDesc
 import com.readingbat.pages.PageUtils.headDefault
 import com.readingbat.pages.PageUtils.loadPingdomScript
@@ -333,7 +334,7 @@ internal object ChallengePage {
         function connect() {
           ${PageUtils.wsHostRewriteJs()}
 
-          var wsurl = wshost + '$WS_ROOT$CHALLENGE_ENDPOINT/'+encodeURIComponent('$classCode')+'/'+encodeURIComponent('$challengeMd5');
+          var wsurl = wshost + '$WS_ROOT$CHALLENGE_ENDPOINT/' + ${encodeUriElems(classCode, challengeMd5)};
           var ws = new WebSocket(wsurl);
 
           ws.onopen = function (event) {
