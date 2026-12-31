@@ -38,7 +38,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Dependencies
 
-- github-api 1.330 → 1.331
+- common-utils 6.1.0 → 6.2.0. It is binary compatible, and moves okhttp, which comes with it, from 4.12.0 to 5.4.0
+- github-api 1.330 → 1.332
 - Jackson 2.23.0 → 2.23.1, which several libraries bring in
 - ClassGraph 4.8.200 → 4.8.201, which Kotest brings into `readingbat-kotest`
 
