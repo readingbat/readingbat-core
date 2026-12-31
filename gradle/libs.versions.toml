@@ -4,6 +4,7 @@ gradle-wrapper = "9.9.4"
 jvm = "17"
 
 # Plugin versions
+advisories = "1.3.0"
 buildconfig = "6.1.2"
 detekt = "2.0.0-alpha.8"
 kotlin = "2.5.0"
@@ -14,13 +15,18 @@ maven-publish = "0.37.0"
 versions = "0.67.0"
 
 # Library versions
+# Not used directly: raised past the 4.8.200 that Kotest brings in, for its security fix
+classgraph = "4.8.201"
 cloud = "1.31.3"
 commons = "1.15.0"
 exposed = "1.6.2"
 flexmark = "0.64.8"
 flyway = "13.15.0"
-github-api = "1.330"
+github-api = "1.331"
 hikari = "7.1.0"
+# Not used directly: raised past the 2.23.0 that prometheus-proxy and the Cloud SQL connector bring in, for its
+# security fixes
+jackson = "2.23.1"
 java-scriptengine = "2.0.0"
 khealth = "3.0.1"
 kotest = "6.3.0"
@@ -96,9 +102,11 @@ postgres = { module = "org.postgresql:postgresql", version.ref = "postgres" }
 socket = { module = "com.google.cloud.sql:postgres-socket-factory", version.ref = "cloud" }
 
 # Other
+classgraph = { module = "io.github.classgraph:classgraph", version.ref = "classgraph" }
 commons = { module = "org.apache.commons:commons-text", version.ref = "commons" }
 flexmark = { module = "com.vladsch.flexmark:flexmark", version.ref = "flexmark" }
 github = { module = "org.kohsuke:github-api", version.ref = "github-api" }
+jackson-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
 
 # Logging
 logging = { module = "io.github.oshai:kotlin-logging-jvm", version.ref = "logging" }
@@ -117,6 +125,7 @@ playwright = { module = "com.microsoft.playwright:playwright", version.ref = "pl
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql", version.ref = "testcontainers" }
 
 [plugins]
+advisories = { id = "com.pambrose.advisories", version.ref = "advisories" }
 buildconfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildconfig" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 flyway = { id = "org.flywaydb.flyway", version.ref = "flyway" }

@@ -82,8 +82,23 @@ class BranchWorkflowTest : StringSpec() {
         workflows().flatMap { file ->
           file.readText().split("uses: gradle/actions/setup-gradle@").drop(1).map { file.name to it.lines().take(3) }
         }
-      steps.map { (name, _) -> name }.toSet() shouldBe setOf("docs.yml", "tailwind-css.yml", "test.yml")
+      steps.map { (name, _) -> name }.toSet() shouldBe
+        setOf("advisories.yml", "docs.yml", "tailwind-css.yml", "test.yml")
       steps.filterNot { (_, lines) -> lines.last().trim() == CACHE_READ_ONLY }.map { (name, _) -> name }.shouldBeEmpty()
+    }
+
+    // An advisory can be published at any time against a library already here, so on a push or a pull request the check
+    // would fail changes that have nothing to do with it. make release runs it once release-check has vetted the
+    // checkout, whose Gradle build it is the first step to run, and before the long build and test run.
+    "the advisory check should run weekly and in a release, but for no push or pull request" {
+      val workflow = WORKFLOWS.resolve("advisories.yml").readLines()
+      triggers(workflow).keys.shouldBeEmpty()
+      workflow shouldContainInOrder ["on:", "  schedule:", "  workflow_dispatch:"]
+      workflow.map { it.trim() } shouldContain "run: make advisories"
+
+      recipe("advisories") shouldBe ["./gradlew advisories"]
+      recipe("release").filter { it.startsWith("$(MAKE)") }.take(3) shouldBe
+        ["$(MAKE) release-check", "$(MAKE) advisories", "$(MAKE) ci-build"]
     }
 
     // Dependabot's version updates go where pull requests go. Its security updates ignore target-branch and always
