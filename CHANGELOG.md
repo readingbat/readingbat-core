@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`make advisories` checks the shipped libraries for security advisories.** It uses the new `com.pambrose.advisories` Gradle plugin, which reads GitHub's advisory database and the advisories in each library's own repository, which Dependabot can miss. `make release` runs it before the build, and a new workflow runs it every week
+
 ### Changed
 
 - **The stylesheet is 18 KB instead of 79 KB**, or 4.5 KB instead of 17 KB compressed. Tailwind looked for class names in every file of the checkout, so words in the docs, the tests, and its own binary became rules that no page uses. It now reads only the Kotlin sources, which name every class the pages use. **If your group or challenge descriptions contain HTML with Tailwind classes, check how they look after upgrading**: a class that no page of ReadingBat's own uses no longer has a rule
@@ -20,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Security
 
 - **A crafted link to a class summary could run script in the account of the teacher who opened it.** The page put the link's group name into its own script unescaped. It now uses only the names of groups that exist, and escapes them. Sending such a link took the class code, which every enrolled student has. All earlier versions since 1.3.0 are affected, so upgrade if teachers use your site
+- **Three libraries move past known vulnerabilities**, one high (in github-api) and five medium. ReadingBat gives github-api only the repo, branch, and tag names in your content DSL, so the high one, where a name from a user can redirect a request, needs a DSL file you don't trust. A Gradle build that uses ReadingBat gets all three versions
 
 ### Fixed
 
@@ -30,6 +35,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A teacher's group page, class summary and student summary no longer miss their last update on a busy server.** The server could close the connection before it had sent everything, which left the last challenge without its numbers
 - **A challenge whose script fails or never ends is run once, not on every visit.** A script in an endless loop can't be stopped, and each visit to its challenge started another, which used a CPU until the server exited. The server now remembers a script that ran out of time until the challenge's source changes or "Reset ReadingBat Content" is used, and visitors who open a challenge at the same time share one evaluation. The first script still runs until the server exits. After any other failure the challenge is tried again an hour later, since the cause may have passed
 - **The new `challenge_evaluation_failed_count` metric counts challenges the server couldn't evaluate** after loading content. They were only logged, and `content_build_failed_count` doesn't include them
+
+### Dependencies
+
+- github-api 1.330 → 1.331
+- Jackson 2.23.0 → 2.23.1, which several libraries bring in
+- ClassGraph 4.8.200 → 4.8.201, which Kotest brings into `readingbat-kotest`
 
 ## [3.9.0] - 2026-12-23
 

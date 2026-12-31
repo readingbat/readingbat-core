@@ -54,6 +54,8 @@ dependencies {
   implementation(libs.flexmark)
 
   implementation(libs.github)
+  // Several of these bring in Jackson, at versions with known vulnerabilities; the BOM raises all of its modules
+  implementation(platform(libs.jackson.bom))
 
   testImplementation(libs.ktor.server.test.host)
   testImplementation(libs.bundles.kotest)

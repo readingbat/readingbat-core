@@ -28,6 +28,7 @@ plugins {
   alias(libs.plugins.kover)
   alias(libs.plugins.versions)
   alias(libs.plugins.dokka)
+  alias(libs.plugins.advisories)
   alias(libs.plugins.maven.publish) apply false
 }
 

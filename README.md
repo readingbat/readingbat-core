@@ -141,6 +141,7 @@ make tests              # Run unit tests
 make ci                 # Run the GitHub CI checks locally (CSS, build and tests, zizmor, docs)
 make lint               # Kotlinter (ktlint) + detekt static analysis
 make zizmor             # Audit GitHub Actions workflows with zizmor
+make advisories         # Check the shipped libraries against security advisories (uses gh, which must be logged in)
 make versions           # List the dependencies with newer versions, and any that could not be checked
 make versions-all       # The full dependency report, up-to-date dependencies included
 make coverage           # Generate Kover HTML coverage report
@@ -202,10 +203,11 @@ previous release with the new one, into `develop`. Then run `make release` from 
 running. It starts with `make release-check`, which fails unless the checkout is clean, matches `origin/develop`, and
 holds all of `origin/master`, the release notes are in place, every CI check has passed for the commit, every pull
 request merged since the last release has commits signed by an allowed key (`make release-prs`; see Signed commits in
-`AGENTS.md`), and Maven Central doesn't have the version yet. It then runs the build and tests, lists those pull
-requests again, and asks before publishing anything. It publishes `readingbat-core` and `readingbat-kotest` to Maven
-Central, pushes the version's signed tag, fast-forwards `master` to the release, which deploys the docs site, and
-prints the command that creates the GitHub release from `RELEASE_NOTES.md`:
+`AGENTS.md`), and Maven Central doesn't have the version yet. It then runs `make advisories`, the
+build, and the tests, lists those pull requests again, and asks before publishing anything. It publishes
+`readingbat-core` and `readingbat-kotest` to Maven Central, pushes the version's signed tag, fast-forwards `master` to
+the release, which deploys the docs site, and prints the command that creates the GitHub release from
+`RELEASE_NOTES.md`:
 
 ```bash
 make -s release-notes | gh release create <version> --verify-tag --title v<version> --notes-file -

@@ -15,6 +15,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Dependency updates: `make versions` lists only what is behind (plus anything it could not check, and a pending Gradle
   update); `make versions-all` prints the versions plugin's full report. Both run the root `:dependencyUpdates`, which
   already checks every module — the unqualified `dependencyUpdates` prints the same report once per project.
+- Security advisories: `make advisories` checks the libraries both modules ship, those they pull in included, and needs
+  `gh` logged in (see Code Quality)
 
 Gradle 9.9.4 with `org.gradle.parallel=true` and `org.gradle.configuration-cache=true` enabled by default. The version
 catalog (`gradle/libs.versions.toml`) is the single source of truth for plugin, dependency, **and toolchain** versions —
@@ -33,6 +35,15 @@ version comes from `gradle.properties` (`-PoverrideVersion=...` overrides on the
   findings to code scanning instead of failing the job. Pin every `uses:` to a full commit SHA with the tag in a trailing
   comment, give each job an explicit `permissions:` block, and set `persist-credentials: false` on `actions/checkout`.
   Dependabot (`.github/dependabot.yml`) bumps those SHAs and their tag comments weekly, after a 7-day cooldown.
+- **`make advisories` checks what the modules ship against security advisories.** The root project applies the
+  `com.pambrose.advisories` Gradle plugin, which reads GitHub's advisory database and the advisories in each library's
+  own repository, which the database, and so Dependabot, can lack. It fails when one applies, except for a low or medium
+  one with no fixed version, which it only lists. `make release` runs it after `release-check`, and `advisories.yml`
+  runs it weekly on `master`; to check `develop`, use `gh workflow run advisories.yml --ref develop`. No pull request or
+  push runs it, since a new advisory would fail them all. Raise a library that another one brings in where it comes in,
+  as `readingbat-core` does Jackson with its BOM and `readingbat-kotest` does ClassGraph with a constraint. The root
+  project's `advisories { }` block can `ignore("<advisory ID>", "<reason>")` one that doesn't apply, or name the
+  `repository` of a library the plugin doesn't know.
 - **A wide job matrix hits Maven Central's rate limit.** The #127 probe started 60 Gradle jobs at once, and Maven
   Central answered 4 of them with HTTP 429 while they resolved build plugins, before any test ran. `setup-gradle` only
   reads its cache on branches other than `develop` and `master`, so every job on a branch downloads whatever the cache
@@ -110,13 +121,13 @@ fail on a missing entry, naming it but never printing a value. **Do not move the
 publishes nothing and fails unless HEAD is a clean checkout of `origin/develop` that holds all of `origin/master`, so
 `master` can fast-forward to it, whose release notes have a dated section and a `compare/PREVIOUS...VERSION` link, on
 which every CI check and each `RELEASE_REQUIRED_JOBS` job passed, whose pull requests since the last release pass
-`make release-prs` (Signed commits, below), and whose version Maven Central doesn't have yet. Then it runs `ci-build`,
-lists those pull requests again, asks, refusing if HEAD moved after `release-check`, runs `publish-maven-central`,
-pushes a signed tag with `release-tag`, and fast-forwards `master` to the release with `release-promote`, whose push
-deploys the docs site; the GitHub release is a printed next step, described by `make -s release-notes`. A hotfix
-release runs from `master` with `RELEASE_BRANCH=master` (see Hotfixes). Renaming a CI job that `RELEASE_REQUIRED_JOBS`
-names breaks every release until the list is updated. After a partial release, finish with the remaining targets:
-`release-check` refuses a version that is already published.
+`make release-prs` (Signed commits, below), and whose version Maven Central doesn't have yet. Then it runs `advisories`
+and `ci-build`, lists those pull requests again, asks, refusing if HEAD moved after `release-check`, runs
+`publish-maven-central`, pushes a signed tag with `release-tag`, and fast-forwards `master` to the release with
+`release-promote`, whose push deploys the docs site; the GitHub release is a printed next step, described by
+`make -s release-notes`. A hotfix release runs from `master` with `RELEASE_BRANCH=master` (see Hotfixes). Renaming a CI
+job that `RELEASE_REQUIRED_JOBS` names breaks every release until the list is updated. After a partial release, finish
+with the remaining targets: `release-check` refuses a version that is already published.
 
 ### Branches
 

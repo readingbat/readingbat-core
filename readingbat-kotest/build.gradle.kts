@@ -15,4 +15,9 @@ dependencies {
   implementation(libs.flyway.postgres)
 
   implementation(libs.testcontainers.postgresql)
+
+  // Kotest brings in ClassGraph, at a version with a known vulnerability
+  constraints {
+    implementation(libs.classgraph)
+  }
 }

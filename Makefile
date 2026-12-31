@@ -2,7 +2,8 @@
         ci ci-css ci-build ci-docs remote-tests \
         coverage coverage-html coverage-xml coverage-log \
         coverage-verify coverage-open coverage-packages coverage-clean \
-        db-start db-stop db-reset _db-up dbinfo dbclean dbmigrate dbvalidate lint detekt detekt-baseline zizmor \
+        db-start db-stop db-reset _db-up dbinfo dbclean dbmigrate dbvalidate \
+        lint detekt detekt-baseline zizmor advisories \
         depends versions versions-all kdocs check-site upgrade-site upgrade-wrapper \
         clean-docs site \
         publish-local publish-local-snapshot publish-snapshot publish-maven-central \
@@ -279,6 +280,11 @@ zizmor: ## Audit GitHub Actions workflows with zizmor
 	@token="$${GH_TOKEN:-$$(gh auth token 2>/dev/null)}"; \
 	if [ -n "$$token" ]; then GH_TOKEN="$$token" uvx zizmor@latest .; else uvx zizmor@latest .; fi
 
+# Not part of ci, since no pull request or push runs it: a new advisory would fail them all. advisories.yml runs it
+# weekly, and make release before it builds.
+advisories: ## Check the shipped libraries against security advisories (needs gh, logged in)
+	./gradlew advisories
+
 depends: ## Show project dependency tree
 	./gradlew dependencies
 
@@ -409,15 +415,16 @@ _confirm-release:
 	@printf 'Have you read the pull requests above? Continue? [y/N] ' && read ans && [ "$$ans" = "y" ] \
 		|| { echo "Nothing published."; exit 1; }
 
-# Each step runs only if the one before it passed, so nothing is published until the checkout passes release-check
-# and the build and full test suite (ci-build, what test.yml runs). The confirmation lists the pull requests merged
-# since the last release, and refuses if HEAD moved after release-check. Once confirmed, it publishes to Maven Central and
-# then pushes the release tag, so the tag never names a version Maven Central lacks. Master moves last
+# Each step runs only if the one before it passed, so nothing is published until the checkout passes release-check,
+# the advisory check, and the build and full test suite (ci-build, what test.yml runs). The confirmation lists the pull
+# requests merged since the last release, and refuses if HEAD moved after release-check. Once confirmed, it publishes to
+# Maven Central and then pushes the release tag, so the tag never names a version Maven Central lacks. Master moves last
 # (release-promote), since its push deploys the docs site, release notes included, which tells readers to use VERSION.
 # The GitHub release is printed as the next step. After a partial release, finish with the remaining targets:
 # release-check refuses a version already published.
 release: ## Gate, build, test, publish VERSION to Maven Central (asks first), push its tag, then move master to it
 	$(MAKE) release-check
+	$(MAKE) advisories
 	$(MAKE) ci-build
 	@$(MAKE) --no-print-directory _confirm-release RELEASE_SHA=$(RELEASE_SHA)
 	$(MAKE) publish-maven-central
