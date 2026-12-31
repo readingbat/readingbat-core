@@ -4,7 +4,9 @@ All notable changes to ReadingBat Core are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [3.10.0] - 2026-12-31
+
+A security release. A crafted link to a class summary could run script in the account of the teacher who opened it, so **upgrade if teachers use your site**. A push that breaks a challenge also no longer takes it off the site, and clearing answers deletes them. There is no new migration since 3.9.0.
 
 ### Added
 
@@ -757,7 +759,8 @@ A security-hardening release. A multi-agent security review surfaced 48 confirme
 
 - Initial tracked release
 
-[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.9.0...develop
+[Unreleased]: https://github.com/readingbat/readingbat-core/compare/3.10.0...develop
+[3.10.0]: https://github.com/readingbat/readingbat-core/compare/3.9.0...3.10.0
 [3.9.0]: https://github.com/readingbat/readingbat-core/compare/3.8.0...3.9.0
 [3.8.0]: https://github.com/readingbat/readingbat-core/compare/3.7.0...3.8.0
 [3.7.0]: https://github.com/readingbat/readingbat-core/compare/3.6.2...3.7.0
