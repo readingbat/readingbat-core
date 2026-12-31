@@ -6,6 +6,52 @@ icon: lucide/tag
 
 For the complete, commit-level history see [`CHANGELOG.md`](https://github.com/readingbat/readingbat-core/blob/master/CHANGELOG.md) in the repository.
 
+## v3.10.0 — 2026-12-31
+
+Security release. A crafted link to a class summary could run script in the account of the teacher who opened it, so upgrade if teachers use your site. A push that breaks a challenge no longer takes it off the site, and clearing answers deletes them.
+
+### Upgrade
+
+There is no new migration since 3.9.0. From an earlier version, follow the [upgrade steps for 3.9.0](#v390-2026-12-23) first.
+
+- Group or challenge descriptions that contain HTML with Tailwind classes may look different, since the stylesheet now has only the classes that ReadingBat's own pages use.
+- Code that calls `User.resetHistory` moves to `User.clearAnswers`, which takes the challenges to clear. `User.correctAnswersKey` and `User.challengeAnswersKey` are gone.
+- The first start on the new version evaluates every challenge again, in the background, which takes memory, as the 3.9.0 notes describe. Stored content is served meanwhile.
+
+### Security
+
+- **Class summary** — the page put the group name from its link into its own script unescaped, so a crafted link could run script in the account of the teacher who opened it. It now uses only the names of groups that exist, and escapes them. Sending such a link took the class code, which every enrolled student has. Every version from 1.3.0 to 3.9.0 is affected.
+- **Libraries** — three move past known vulnerabilities, one high, in github-api, and five medium. ReadingBat gives github-api only the names in your content DSL, so the high one needs a DSL file you don't trust.
+
+### Added
+
+- **`challenge_evaluation_failed_count`** — a metric that counts challenges the server couldn't evaluate after loading content. [Metrics](server/index.md#metrics)
+
+### Changed
+
+- **Broken challenges** — a push that breaks a challenge no longer takes it off the site. The rest of the push goes live, and the broken challenge keeps its old source and answers until a push fixes it. The admin page names the challenges kept in an old version. This needs stored content. A challenge with no old version has a page that says it is unavailable. [Configuration](configuration/index.md#stored-content)
+- **"Clear answer history"** — deletes the answers, where it used to keep a blank one for each question.
+- **"# that started"** — on a teacher's group page, counts only students who have given an answer. "Avg correct" is the average over those students, so it can go up.
+- **Stylesheet** — 18 KB instead of 79 KB, or 4.5 KB instead of 17 KB compressed.
+
+### Fixed
+
+- **Challenges that can't be evaluated** — one no longer breaks the student and class summaries or "Clear answers" for its group. A script that never ends is run once, not on every visit, and any other failure is tried again an hour later. [Script engines](server/index.md#script-engines)
+- **Confirmation prompts** — deleting a class asks first even if its description has an apostrophe, which used to delete the class at once. The prompts for clearing answers had the same problem with group and challenge names.
+- **Checking answers** — no longer hangs when the login has expired or the server doesn't reply. The page asks the student to reload it and try again, and does the same for a like or dislike. Clicking like or dislike during a check no longer cancels the check.
+- **Group and challenge names** — quotes or an `&` in one no longer break the challenge's page.
+- **Live updates** — a teacher's group page, class summary, and student summary no longer miss their last update on a busy server.
+
+### CI and tooling
+
+- **`make advisories`** — checks the shipped libraries for security advisories. `make release` runs it before the build, and a workflow runs it every week.
+
+### Dependencies
+
+common-utils 6.1.0 → 6.2.0 · github-api 1.330 → 1.332 · Jackson 2.23.0 → 2.23.1 · okhttp 4.12.0 → 5.4.0 · ClassGraph 4.8.200 → 4.8.201 (`readingbat-kotest`)
+
+[Full changelog: 3.9.0…3.10.0](https://github.com/readingbat/readingbat-core/compare/3.9.0...3.10.0)
+
 ## v3.9.0 — 2026-12-23
 
 Content release. The server keeps its evaluated content in the DBMS, so a restart serves it at once, and a push to a content repo reaches the site without a restart. The `make` commands for the database work again.

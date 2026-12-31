@@ -150,9 +150,10 @@ Challenge code is evaluated using JSR-223 script engine pools:
 Pool sizes are configurable via HOCON properties (e.g., `readingbat.scripts.javaPoolSize`).
 
 A production server evaluates every challenge in the background, so that none is slow the first time it is
-opened. It waits at most two minutes for a challenge's script, and doesn't run one that failed or ran out of
-time again until its source changes. It can't stop a script in an endless loop, which goes on using a CPU until
-the server exits, so restart the server after fixing such a challenge.
+opened. It waits at most two minutes for a challenge's script, and doesn't run one that ran out of time again
+until its source changes or "Reset ReadingBat Content" is used. After any other failure it tries again an hour
+later. It can't stop a script in an endless loop, which goes on using a CPU until the server exits, so restart
+the server after fixing such a challenge.
 
 ## Metrics
 

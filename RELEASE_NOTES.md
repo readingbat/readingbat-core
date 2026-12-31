@@ -1,5 +1,39 @@
 # Release Notes
 
+## v3.10.0 — 2026-12-31
+
+A security release. A crafted link to a class summary could run script in the account of the teacher who opened it. **Upgrade if teachers use your site:** every version from 1.3.0 to 3.9.0 is affected. A push that breaks a challenge also no longer takes it off the site, and clearing answers now deletes them.
+
+**There is no new migration since 3.9.0.** If you are upgrading from an earlier version, follow the upgrade steps in the [3.9.0 notes](https://github.com/readingbat/readingbat-core/releases/tag/3.9.0) first.
+
+Before you upgrade, also check these:
+
+- **Group or challenge descriptions that contain HTML with Tailwind classes** may look different. The stylesheet now has only the classes that ReadingBat's own pages use.
+- **Code that calls `User.resetHistory` moves to `User.clearAnswers`,** which takes the challenges to clear. `User.correctAnswersKey` and `User.challengeAnswersKey` are gone.
+- **The first start on the new version evaluates every challenge again,** in the background, which takes memory, as the 3.9.0 notes describe. Stored content is served meanwhile.
+
+### Highlights
+
+- **The class summary no longer runs script from a link.** The page put the link's group name into its own script unescaped. It now uses only the names of groups that exist, and escapes them. Sending such a link took the class code, which every enrolled student has.
+- **Three libraries move past known vulnerabilities,** one high, in github-api, and five medium. ReadingBat gives github-api only the names in your content DSL, so the high one needs a DSL file you don't trust.
+- **A push that breaks a challenge no longer takes it off the site.** The rest of the push goes live, and the broken challenge keeps its old source and answers until a push fixes it, through restarts too. The admin page names the challenges kept in an old version, and the new `challenge_evaluation_failed_count` metric counts the failures. This needs stored content. A challenge with no old version has a page that says it is unavailable.
+- **One challenge that can't be evaluated no longer breaks other pages,** such as the student and class summaries. A script that never ends is run once, not on every visit, and any other failure is tried again an hour later.
+- **"Clear answer history" deletes the answers.** It used to keep a blank answer for each question, so a teacher's group page counted the student as having started. "# that started" now counts only students who have given an answer.
+- **Deleting a class asks first even if its description has an apostrophe.** The apostrophe broke the prompt, so the browser deleted the class at once.
+- **Checking answers no longer hangs on "Checking answers..."** when the login has expired or the server doesn't reply. The page asks the student to reload it and try again, and does the same for a like or dislike.
+- **Quotes or an `&` in a group or challenge name no longer break the challenge's page.**
+- **A teacher's pages no longer miss their last live update** on a busy server.
+- **The stylesheet is 18 KB instead of 79 KB,** or 4.5 KB instead of 17 KB compressed.
+- **`make advisories` checks the shipped libraries for security advisories.** `make release` runs it, and a workflow runs it every week.
+
+### Dependencies
+
+common-utils 6.1.0 → 6.2.0 · github-api 1.330 → 1.332 · Jackson 2.23.0 → 2.23.1 · okhttp 4.12.0 → 5.4.0 · ClassGraph 4.8.200 → 4.8.201 (`readingbat-kotest`)
+
+**Full Changelog**: https://github.com/readingbat/readingbat-core/compare/3.9.0...3.10.0
+
+---
+
 ## v3.9.0 — 2026-12-23
 
 A content release. The server keeps its evaluated content in the DBMS, so a restart serves it at once instead of downloading and compiling it again, and a push to a content repo reaches the site without a restart. The `make` commands for the database, broken since June 2025, work again.
