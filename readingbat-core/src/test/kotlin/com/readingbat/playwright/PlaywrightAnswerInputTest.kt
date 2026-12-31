@@ -17,19 +17,9 @@
 
 package com.readingbat.playwright
 
-import com.microsoft.playwright.Browser
-import com.microsoft.playwright.BrowserType
-import com.microsoft.playwright.Playwright
-import com.readingbat.TestData
 import com.readingbat.TestData.GROUP_NAME
-import com.readingbat.kotest.TestSupport.initTestProperties
-import com.readingbat.kotest.TestSupport.testModule
-import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
-import io.ktor.server.cio.CIO
-import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
 
 /**
  * Verifies that the answer inputs on a challenge page are edged in the Field Border token,
@@ -40,32 +30,10 @@ import io.ktor.server.engine.embeddedServer
  * at 2.6:1, under the 3:1 that WCAG asks of a control's boundary. The check reads the computed
  * color of every side of every answer input, so any utility that changes one of them fails it.
  */
-class PlaywrightAnswerInputTest : StringSpec() {
-  private var server: EmbeddedServer<*, *>? = null
-  private lateinit var baseUrl: String
-  private lateinit var playwright: Playwright
-  private lateinit var browser: Browser
-
+class PlaywrightAnswerInputTest : LocalBrowserSpec() {
   init {
-    beforeSpec {
-      initTestProperties()
-      val testContent = TestData.readTestContent()
-      server = embeddedServer(CIO, port = 0) { testModule(testContent) }.also { it.start(wait = false) }
-      baseUrl = "http://localhost:${server!!.engine.resolvedConnectors().first().port}"
-      playwright = Playwright.create()
-      browser = playwright.chromium().launch(BrowserType.LaunchOptions().setHeadless(true))
-    }
-
-    afterSpec {
-      browser.close()
-      playwright.close()
-      server?.stop(1000, 5000)
-    }
-
     "Answer inputs are edged in the Field Border color" {
-      browser.newPage().use { page ->
-        page.navigate("$baseUrl/content/java/$GROUP_NAME/StringArrayTest1")
-
+      withPage("/content/java/$GROUP_NAME/StringArrayTest1") { page ->
         page.locator(ANSWER_INPUTS).count() shouldBeGreaterThan 0
         page.evaluate(BORDER_COLORS) shouldBe listOf(FIELD_BORDER)
       }

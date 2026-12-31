@@ -25,9 +25,12 @@ import com.pambrose.common.util.toRootPath
 import com.readingbat.BuildConfig
 import com.readingbat.common.ClassCode
 import com.readingbat.common.Constants.ADMIN_FUNC
+import com.readingbat.common.Constants.CHALLENGE_SRC
 import com.readingbat.common.Constants.CORRECT_COLOR
+import com.readingbat.common.Constants.GROUP_SRC
 import com.readingbat.common.Constants.ICONS
 import com.readingbat.common.Constants.INCOMPLETE_COLOR
+import com.readingbat.common.Constants.LANG_SRC
 import com.readingbat.common.Constants.NO
 import com.readingbat.common.Constants.WRONG_COLOR
 import com.readingbat.common.Constants.YES
@@ -55,7 +58,11 @@ import com.readingbat.dsl.isProduction
 import com.readingbat.pages.ClassSummaryPage.LIKE_DISLIKE
 import com.readingbat.pages.ClassSummaryPage.STATS
 import com.readingbat.pages.HelpAndLogin.helpAndLogin
+import com.readingbat.server.ChallengeName
+import com.readingbat.server.GroupName
+import com.readingbat.server.LanguageName
 import io.ktor.http.ContentType.Text.CSS
+import io.ktor.http.formUrlEncode
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.RoutingHandler
 import io.ktor.server.routing.get
@@ -87,6 +94,7 @@ import kotlinx.html.submitInput
 import kotlinx.html.title
 import kotlinx.html.ul
 import kotlinx.html.unsafe
+import org.apache.commons.text.StringEscapeUtils.escapeEcmaScript
 
 /**
  * Shared utility functions for server-side HTML page generation using kotlinx.html.
@@ -373,7 +381,7 @@ internal object PageUtils {
     form(classes = "m-0") {
       action = endpoint
       method = FormMethod.get
-      onSubmit = "return confirm('$msg')"
+      onSubmit = confirmJs(msg)
       submitInput(classes = "align-middle mt-px mb-0") {
         value = text
       }
@@ -435,5 +443,19 @@ internal object PageUtils {
     }
   }
 
-  fun encodeUriElems(vararg elems: Any) = elems.joinToString("+'/'+") { "encodeURIComponent('$it')" }
+  /** Returns the script for a path of these elements. */
+  fun encodeUriElems(vararg elems: Any) =
+    elems.joinToString("+'/'+") { "encodeURIComponent('${escapeEcmaScript(it.toString())}')" }
+
+  /** Returns the form data that names a challenge. It is encoded, so it can go inside a string in a script. */
+  fun challengeData(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
+    [LANG_SRC to languageName.value, GROUP_SRC to groupName.value, CHALLENGE_SRC to challengeName.value]
+      .formUrlEncode()
+
+  /**
+   * Returns an `onSubmit` handler that asks [question] and doesn't send the form unless the answer is yes. The question
+   * can hold names that users chose, so it is escaped: a quote in one would otherwise end the string, which at best
+   * stops the browser from asking, and at worst runs what follows as script.
+   */
+  fun confirmJs(question: String) = "return confirm('${escapeEcmaScript(question)}')"
 }

@@ -44,6 +44,7 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.pages.PageUtils.backLink
 import com.readingbat.pages.PageUtils.bodyHeader
+import com.readingbat.pages.PageUtils.confirmJs
 import com.readingbat.pages.PageUtils.encodeUriElems
 import com.readingbat.pages.PageUtils.enrolleesDesc
 import com.readingbat.pages.PageUtils.headDefault
@@ -125,7 +126,7 @@ internal object ChallengeGroupPage {
             a(classes = "text-[110%] pl-0.5") {
               href = challengePath
               if (user == null) {
-                onClick = "openOAuthModal('$challengePath'); return false;"
+                onClick = "openOAuthModal(this.getAttribute('href')); return false;"
               }
               +challengeName.value
             }
@@ -226,7 +227,7 @@ internal object ChallengeGroupPage {
       form(classes = "m-0") {
         action = CLEAR_GROUP_ANSWERS_ENDPOINT
         method = FormMethod.post
-        onSubmit = """return confirm('Are you sure you want to clear your previous answers for group "$groupName"?')"""
+        onSubmit = confirmJs("""Are you sure you want to clear your previous answers for group "$groupName"?""")
         hiddenInput {
           name = LANGUAGE_NAME_PARAM
           value = languageName.value

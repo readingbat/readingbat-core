@@ -29,6 +29,7 @@ import com.readingbat.dsl.ReadingBatContent
 import com.readingbat.dsl.ReturnType.BooleanType
 import com.readingbat.dsl.agentLaunchId
 import com.readingbat.dsl.challenge.Challenge
+import com.readingbat.dsl.challenge.FailedEvaluations.Companion.RETRY_INTERVAL
 import com.readingbat.dsl.readingBatContent
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.server.ReadingBatServer.metrics
@@ -51,6 +52,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -62,6 +64,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -113,6 +116,10 @@ class ContentLoaderTest : StringSpec() {
         checkInterval,
         time,
       ) { served += it }
+
+    init {
+      Challenge.forgetFailures(time)
+    }
   }
 
   /** How long the newest content takes to say that the challenge that never ends has no answers. */
@@ -123,6 +130,8 @@ class ContentLoaderTest : StringSpec() {
   /** Pushes a change to the included repo's challenge that doesn't compile. */
   private fun Server.breakJavaChallenge() =
     reader.push(included, "java2", javaFiles().edit(JAVA_FILE) { it.replace(";", "") })
+
+  private fun FakeStore.unevaluated() = stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name }
 
   private fun ReadingBatContent.oldVersions() = allChallenges.filter { it.isOldVersion }.map { it.challengeName.value }
 
@@ -135,6 +144,34 @@ class ContentLoaderTest : StringSpec() {
     } finally {
       ScriptPools.scriptTimeout = previous
     }
+  }
+
+  /** Pushes a version of the included repo's challenge that runs what [whenRun] was given. */
+  private fun Server.pushHookedJavaChallenge() =
+    reader.push(
+      included,
+      "java2",
+      javaFiles().edit(JAVA_FILE) {
+        it.replace("retval.add(s1);", "((Runnable) System.getProperties().get(\"$HOOK\")).run(); retval.add(s1);")
+      },
+    )
+
+  /** As [pushHookedJavaChallenge], for the site's own Kotlin challenge. */
+  private fun Server.pushHookedKotlinChallenge() =
+    reader.push(
+      site,
+      "site2",
+      GitHubTestContent.files.edit(KOTLIN_FILE) {
+        it.replace("arrayOf(s1, s2)", "arrayOf(s1, s2).also { (System.getProperties()[\"$HOOK\"] as Runnable).run() }")
+      },
+    )
+
+  /**
+   * Makes the hooked challenges run [hook]. It can fail for a reason that isn't in their source, as when the server is
+   * short of memory, or let time pass. A property is all that a script can see of this test.
+   */
+  private fun whenRun(hook: () -> Unit) {
+    System.getProperties()[HOOK] = Runnable { hook() }
   }
 
   private fun loopingContent() =
@@ -193,6 +230,8 @@ class ContentLoaderTest : StringSpec() {
     }
 
   init {
+    afterSpec { System.getProperties().remove(HOOK) }
+
     beforeEach {
       initTestProperties()
       Challenge.forgetFailures()
@@ -334,7 +373,7 @@ class ContentLoaderTest : StringSpec() {
         loader.check()
         reader.filesCalls shouldBe 2
 
-        time += ContentLoader.RETRY_INTERVAL
+        time += RETRY_INTERVAL
         loader.check()
         reader.filesCalls shouldBe 4
 
@@ -425,10 +464,11 @@ class ContentLoaderTest : StringSpec() {
         )
         with(Server()) {
           loader.start()
-          store.stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name } shouldContainExactly
-            ["InfiniteLoop"]
+          store.unevaluated() shouldContainExactly ["InfiniteLoop"]
           val saves = store.saved.size
-          loader.check()
+          // Unlike other failures, this one isn't tried again later
+          time += RETRY_INTERVAL
+          measureTime { loader.check() } shouldBeLessThan ScriptPools.scriptTimeout
           store.saved shouldHaveSize saves
 
           // Running it again would take the whole limit, and leave another thread in the loop
@@ -461,14 +501,34 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
+    "a reset lets a challenge run again, even if it was running at the time and then failed" {
+      with(Server(isCaching = false)) {
+        pushHookedJavaChallenge()
+        val isRunning = CompletableDeferred<Unit>()
+        val canFail = CountDownLatch(1)
+        whenRun {
+          isRunning.complete(Unit)
+          canFail.await()
+          error("short of memory")
+        }
+        coroutineScope {
+          launch { loader.start() }
+          isRunning.await()
+          Challenge.forgetFailures()
+          canFail.countDown()
+        }
+        whenRun { }
+        served.single().java["Java Tests"]["StringListTest1"].functionInfo().invocationCount shouldBe 3
+      }
+    }
+
     "a challenge that can't be evaluated is counted, and isn't run again" {
       val counter = metrics.challengeEvaluationFailedCount.labelValues(agentLaunchId())
       with(Server()) {
         breakJavaChallenge()
         val before = counter.get()
         loader.start()
-        store.stored?.challenges.orEmpty().filter { it.evaluated == null }.map { it.name } shouldContainExactly
-          ["StringListTest1"]
+        store.unevaluated() shouldContainExactly ["StringListTest1"]
         counter.get() shouldBe before + 1
 
         val broken = served.last().java["Java Tests"]["StringListTest1"]
@@ -509,6 +569,78 @@ class ContentLoaderTest : StringSpec() {
       }
     }
 
+    "a push that renames the group of a broken challenge keeps its old version" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        breakJavaChallenge()
+        loader.check()
+
+        val renamed = javaFiles(INCLUDED_DSL.replace("Java Tests", "New Name"))
+        reader.push(included, "java3", renamed.edit(JAVA_FILE) { it.replace(";", "") })
+        loader.check()
+        served.last().java["New Name"]["StringListTest1"].isOldVersion shouldBe true
+        served.last().computed().shouldBeEmpty()
+      }
+    }
+
+    "a challenge that failed for a passing reason is tried again an hour later" {
+      with(Server(store = FakeStore(storedContent()))) {
+        loader.start()
+        pushHookedJavaChallenge()
+        whenRun { error("short of memory") }
+        loader.check()
+        whenRun { }
+        served.last().oldVersions() shouldContainExactly ["StringListTest1"]
+        loader.check()
+        served.last().oldVersions() shouldContainExactly ["StringListTest1"]
+
+        time += RETRY_INTERVAL
+        loader.check()
+        served.last().oldVersions().shouldBeEmpty()
+        served.last().computed() shouldContainExactly ["StringListTest1"]
+      }
+    }
+
+    "a challenge that becomes due for another try during a check keeps its old version until the next one" {
+      val stored = storedContent().mapChallenges { if (it.name == "StringListTest1") it.copy(evaluated = null) else it }
+      with(Server(store = FakeStore(stored))) {
+        pushHookedJavaChallenge()
+        pushHookedKotlinChallenge()
+        // The Java challenge, which has no old version, fails 10 seconds before the Kotlin one
+        whenRun {
+          time += 10.seconds
+          error("short of memory")
+        }
+        loader.start()
+        served.last().oldVersions() shouldContainExactly ["StringArrayKtTest1"]
+
+        // Only the Java challenge is due now, and the Kotlin one is by the time it has run
+        time += RETRY_INTERVAL - 10.seconds
+        whenRun { time += 10.seconds }
+        loader.check()
+        served.last().oldVersions() shouldContainExactly ["StringArrayKtTest1"]
+        store.unevaluated() shouldContainExactly ["StringArrayKtTest1"]
+
+        loader.check()
+        served.last().oldVersions().shouldBeEmpty()
+        served.last().kotlin["Kotlin Tests"]["StringArrayKtTest1"].functionInfo().originalCode shouldContain HOOK
+      }
+    }
+
+    "a visitor can open a challenge an hour after it failed for a passing reason" {
+      with(Server(isCaching = false)) {
+        pushHookedJavaChallenge()
+        whenRun { error("short of memory") }
+        loader.start()
+        whenRun { }
+        val challenge = served.single().java["Java Tests"]["StringListTest1"]
+        shouldThrowAny { challenge.functionInfo() }.message.orEmpty() shouldContain "isn't run again"
+
+        time += RETRY_INTERVAL
+        challenge.functionInfo().invocationCount shouldBe 3
+      }
+    }
+
     "a restart goes on serving the old version of a broken challenge" {
       val store = FakeStore(storedContent())
       with(Server(store = store)) {
@@ -543,7 +675,7 @@ class ContentLoaderTest : StringSpec() {
     "a challenge whose file is deleted while the DSL still names it keeps its old version" {
       with(Server(store = FakeStore(storedContent()))) {
         loader.start()
-        reader.push(site, "site2", GitHubTestContent.files - "$KOTLIN_DIR/StringArrayKtTest1.kt")
+        reader.push(site, "site2", GitHubTestContent.files - KOTLIN_FILE)
         loader.check()
         served.last().oldVersions() shouldContainExactly ["StringArrayKtTest1"]
         served.last().computed().shouldBeEmpty()
@@ -659,8 +791,10 @@ class ContentLoaderTest : StringSpec() {
 
   private companion object {
     const val JAVA_FILE = "$JAVA_DIR/StringListTest1.java"
+    const val KOTLIN_FILE = "$KOTLIN_DIR/StringArrayKtTest1.kt"
     const val PYTHON_FILE = "$PYTHON_DIR/float_test.py"
     const val STORED = "stored"
+    const val HOOK = "readingbat.test.hook"
     const val LOG_ID = "log1"
     const val END = "end"
     val ALL = ["float_test", "boolean_array_test", "StringListTest1", "StringArrayKtTest1"]

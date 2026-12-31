@@ -20,7 +20,7 @@ package com.readingbat.server.ws
 import com.pambrose.common.time.format
 import com.pambrose.common.util.simpleClassName
 import com.readingbat.common.ClassCode
-import com.readingbat.common.Constants.FLOW_BUFFER_CAPACITY
+import com.readingbat.common.Constants.DASHBOARD_BUFFER_CAPACITY
 import com.readingbat.common.Constants.PING_CODE
 import com.readingbat.common.Endpoints.CHALLENGE_ENDPOINT
 import com.readingbat.common.Endpoints.WS_ROOT
@@ -72,11 +72,13 @@ import kotlin.time.TimeSource
 /**
  * Builds a dashboard flow that drops the oldest buffered update on overflow instead of suspending
  * the producer. The dashboard publish runs inline in the student answer-submit request, so a
- * slow/absent teacher collector must never apply backpressure to it; a dropped intermediate update
- * is acceptable since the next update supersedes it.
+ * slow/absent teacher collector must never apply backpressure to it.
+ *
+ * A dropped update can leave a teacher looking at answers that are gone: when a student clears a group, nothing
+ * follows the updates that say so. The buffer is therefore large enough to hold them all.
  */
 internal fun <T> dashboardFlow(): MutableSharedFlow<T> =
-  MutableSharedFlow(extraBufferCapacity = FLOW_BUFFER_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+  MutableSharedFlow(extraBufferCapacity = DASHBOARD_BUFFER_CAPACITY, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
 /**
  * WebSocket endpoint for real-time challenge answer updates.

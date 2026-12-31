@@ -50,6 +50,7 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.kotest.TestDatabase
 import com.readingbat.kotest.TestSupport.initTestProperties
 import com.readingbat.pages.ChallengePage.fetchPreviousResponses
+import com.readingbat.posts.UserAnswerQueue
 import com.readingbat.server.GroupName
 import com.readingbat.server.ws.ChallengeWs.classTargetName
 import com.readingbat.server.ws.ChallengeWs.singleServerWsFlow
@@ -71,12 +72,14 @@ import io.ktor.http.parameters
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +87,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import java.util.concurrent.CountDownLatch
 import kotlin.time.Duration.Companion.seconds
 
 /** Tests what works without a challenge that can't be evaluated and has no old version, and clearing answers. */
@@ -272,6 +277,33 @@ class UnavailableChallengeTest : StringSpec() {
         withBrowser(broken, student) { clearAnswers(brokenChallenge) shouldContain "Answers+cleared" }
 
         student.shouldHaveAnswersTo(otherChallenge, otherGroupChallenge)
+      }
+    }
+
+    "a save that is still running when its answers are cleared doesn't bring them back" {
+      with(Classroom()) {
+        val invocation = otherChallenge.functionInfo().invocations.first()
+        val historyMd5 = otherChallenge.md5(invocation)
+        val hasRead = CompletableDeferred<Unit>()
+        val canWrite = CountDownLatch(1)
+        coroutineScope {
+          launch {
+            // Reads the history and writes it back, as a save does, but not before the clear has been asked for
+            UserAnswerQueue.submitForUser(student.userDbmsId) {
+              transaction {
+                val history = student.answerHistoryInTransaction(historyMd5, invocation)
+                hasRead.complete(Unit)
+                canWrite.await()
+                student.saveAnswerHistoryInTransaction(historyMd5, history)
+              }
+            }
+          }
+          hasRead.await()
+          // Goes on once the clear has to wait for the save. One that didn't wait would be done by then
+          launch(start = CoroutineStart.UNDISPATCHED) { student.clearAnswers([otherChallenge]) }
+          canWrite.countDown()
+        }
+        student.shouldHaveAnswersTo(brokenChallenge, otherGroupChallenge)
       }
     }
 

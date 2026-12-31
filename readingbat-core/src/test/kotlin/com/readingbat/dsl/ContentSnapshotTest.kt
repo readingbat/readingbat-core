@@ -191,6 +191,17 @@ class ContentSnapshotTest : StringSpec() {
       ].shouldBeUnique()
     }
 
+    "a challenge's old version is found by its source file, and by its name if the file has moved" {
+      val previous = GitHubTestContent.create().snapshot().withAnswers()
+      val next = previous.mapChallenges { it.copy(evaluated = null) }
+      val renamed = next.copy(groups = next.groups.map { it.copy(name = "New ${it.name}") })
+      val moved = next.copy(groups = next.groups.map { it.copy(packageName = "elsewhere") })
+      val expected = previous.challenges.map { it.evaluated }
+
+      renamed.withOldVersionsFrom(previous).challenges.map { it.oldVersion } shouldContainExactly expected
+      moved.withOldVersionsFrom(previous).challenges.map { it.oldVersion } shouldContainExactly expected
+    }
+
     "a challenge whose file is missing has no key" {
       val files = GitHubTestContent.files.filterKeys { "float_test" !in it }
       GitHubTestContent.create(GitHubTestContent.sources(GitHubTestContent.reader(files))).snapshot().groups

@@ -17,9 +17,6 @@
 
 package com.readingbat.pages.js
 
-import com.readingbat.common.Constants.CHALLENGE_SRC
-import com.readingbat.common.Constants.GROUP_SRC
-import com.readingbat.common.Constants.LANG_SRC
 import com.readingbat.common.Constants.LIKE_DESC
 import com.readingbat.common.Constants.LIKE_DISLIKE_FUNC
 import com.readingbat.common.Constants.SESSION_ID
@@ -30,6 +27,7 @@ import com.readingbat.common.ParameterIds.LIKE_CLEAR
 import com.readingbat.common.ParameterIds.LIKE_COLOR
 import com.readingbat.common.ParameterIds.LIKE_SPINNER_ID
 import com.readingbat.common.ParameterIds.LIKE_STATUS_ID
+import com.readingbat.pages.PageUtils.challengeData
 import com.readingbat.pages.PageUtils.rawHtml
 import com.readingbat.server.ChallengeName
 import com.readingbat.server.GroupName
@@ -48,31 +46,43 @@ internal object LikeDislikeJs {
   private val sessionCounter = AtomicInt(0)
 
   /** Emits the JavaScript function that posts a like/dislike action and toggles the button icons. */
-  fun SCRIPT.likeDislikeScript(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
+  fun SCRIPT.likeDislikeScript(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) {
+    val names = challengeData(languageName, groupName, challengeName)
     rawHtml(
       """
-    var re = new XMLHttpRequest();
+    // Not the request that checks answers, since sending this one would cancel that
+    var likeRequest = new XMLHttpRequest();
 
     function $LIKE_DISLIKE_FUNC(desc) {
-      let data = "$SESSION_ID=${sessionCounter.incrementAndFetch()}&$LANG_SRC=$languageName&$GROUP_SRC=$groupName&$CHALLENGE_SRC=$challengeName";
+      let data = "$SESSION_ID=${sessionCounter.incrementAndFetch()}&$names";
       data += "&$LIKE_DESC=" + encodeURIComponent(desc);
 
-      re.onreadystatechange = likeDislikeHandleDone;
-      re.open("POST", '$LIKE_DISLIKE_ENDPOINT', true);
-      re.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
-      re.send(data);
+      likeRequest.onreadystatechange = likeDislikeHandleDone;
+      likeRequest.open("POST", '$LIKE_DISLIKE_ENDPOINT', true);
+      likeRequest.setRequestHeader("Content-type", "application/x-www-form-urlencoded");
+      likeRequest.send(data);
       return 1;
     }
 
     function likeDislikeHandleDone() {
-      if(re.readyState == 1) {       // starting
+      if(likeRequest.readyState == 1) {       // starting
         document.getElementById('$LIKE_SPINNER_ID').innerHTML = '<span class="rb-spinner" aria-hidden="true"></span>';
         document.getElementById('$LIKE_STATUS_ID').innerText = 'Setting like/dislike...';
       }
-      else if(re.readyState == 4) {  // done
-        let results = JSON.parse(re.responseText);
-
+      else if(likeRequest.readyState == 4) {  // done
         document.getElementById('$LIKE_SPINNER_ID').innerText = '';
+
+        let results;
+        try {
+          results = JSON.parse(likeRequest.responseText);
+        }
+        catch(err) {
+          // An error or login page, or nothing at all if the connection was lost
+          console.log(err.message);
+          document.getElementById('$LIKE_STATUS_ID').innerText =
+            'Your like or dislike could not be saved. Reload the page and try again.';
+          return;
+        }
         document.getElementById('$LIKE_STATUS_ID').innerText = '';
 
         if (results == 0) {
@@ -97,4 +107,5 @@ internal object LikeDislikeJs {
     }
   """,
     )
+  }
 }

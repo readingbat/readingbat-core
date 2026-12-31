@@ -18,9 +18,11 @@
 package com.readingbat.pages
 
 import com.readingbat.common.WsProtocol
+import com.readingbat.pages.PageUtils.encodeUriElems
 import com.readingbat.pages.PageUtils.summaryOnMessageJs
 import com.readingbat.pages.PageUtils.wsHostRewriteJs
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 
@@ -48,6 +50,11 @@ class PageUtilsWsTest : StringSpec() {
       classJs shouldContain "for (i = 0; i < results.length; i++)"
       studentJs shouldContain "for (i = 0; i < results.length; i++)"
       classJs shouldNotBe studentJs
+    }
+
+    "encodeUriElems joins the elements with slashes, and keeps each inside its string" {
+      encodeUriElems("java", "Bob's '); alert(1); ('") shouldBe
+        """encodeURIComponent('java')+'/'+encodeURIComponent('Bob\'s \'); alert(1); (\'')"""
     }
   }
 }

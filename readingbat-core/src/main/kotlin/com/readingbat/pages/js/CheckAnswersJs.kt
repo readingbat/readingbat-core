@@ -17,10 +17,7 @@
 
 package com.readingbat.pages.js
 
-import com.readingbat.common.Constants.CHALLENGE_SRC
 import com.readingbat.common.Constants.CORRECT_COLOR
-import com.readingbat.common.Constants.GROUP_SRC
-import com.readingbat.common.Constants.LANG_SRC
 import com.readingbat.common.Constants.NO_ANSWER_COLOR
 import com.readingbat.common.Constants.PROCESS_USER_ANSWERS_FUNC
 import com.readingbat.common.Constants.RESP
@@ -33,6 +30,7 @@ import com.readingbat.common.ParameterIds.NEXTPREVCHANCE_ID
 import com.readingbat.common.ParameterIds.SPINNER_ID
 import com.readingbat.common.ParameterIds.STATUS_ID
 import com.readingbat.common.ParameterIds.SUCCESS_ID
+import com.readingbat.pages.PageUtils.challengeData
 import com.readingbat.pages.PageUtils.rawHtml
 import com.readingbat.posts.AnswerStatus.CORRECT
 import com.readingbat.posts.AnswerStatus.NOT_ANSWERED
@@ -57,7 +55,8 @@ internal object CheckAnswersJs {
   private val sessionCounter = AtomicInt(0)
 
   /** Emits the JavaScript function that posts user answers and processes the server's correctness response. */
-  fun SCRIPT.checkAnswersScript(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) =
+  fun SCRIPT.checkAnswersScript(languageName: LanguageName, groupName: GroupName, challengeName: ChallengeName) {
+    val names = challengeData(languageName, groupName, challengeName)
     rawHtml(
       """
     var re = new XMLHttpRequest();
@@ -67,7 +66,7 @@ internal object CheckAnswersJs {
       if (event != null && (event.keyCode != 13 && event.keyCode != 9))
         return 1;
 
-      let data = "$SESSION_ID=${sessionCounter.incrementAndFetch()}&$LANG_SRC=$languageName&$GROUP_SRC=$groupName&$CHALLENGE_SRC=$challengeName";
+      let data = "$SESSION_ID=${sessionCounter.incrementAndFetch()}&$names";
       try {
         for (let i = 0; i < cnt; i++) {
           let x = document.getElementById("$FEEDBACK_ID"+i);
@@ -100,9 +99,22 @@ internal object CheckAnswersJs {
         document.getElementById('$NEXTPREVCHANCE_ID').style.display = "none";
       }
       else if(re.readyState == 4) {  // done
+        document.getElementById('$SPINNER_ID').innerText = '';
+
+        let results;
+        try {
+          results = JSON.parse(re.responseText);
+        }
+        catch(err) {
+          // An error or login page, or nothing at all if the connection was lost
+          console.log(err.message);
+          document.getElementById('$STATUS_ID').innerText =
+            'Your answers could not be checked. Reload the page and try again.';
+          return;
+        }
+
         let success = true;
         let correctCount = 0;
-        let results = JSON.parse(re.responseText);
         for (let i = 0; i < results.length; i++) {
           let x = document.getElementById("$FEEDBACK_ID"+i);
           if (results[i][0] == ${NOT_ANSWERED.value}) {
@@ -123,7 +135,6 @@ internal object CheckAnswersJs {
           }
         }
 
-        document.getElementById('$SPINNER_ID').innerText = '';
         document.getElementById('$STATUS_ID').innerText =
           success ? '' : correctCount + " of " + results.length + " correct.";
         document.getElementById('$SUCCESS_ID').innerText = success ? "Success! Congratulations!" : "";
@@ -132,4 +143,5 @@ internal object CheckAnswersJs {
     }
   """,
     )
+  }
 }

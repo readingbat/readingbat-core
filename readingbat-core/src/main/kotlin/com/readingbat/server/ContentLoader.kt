@@ -32,6 +32,8 @@ import com.readingbat.dsl.RepoCommit
 import com.readingbat.dsl.RepoReader
 import com.readingbat.dsl.agentLaunchId
 import com.readingbat.dsl.challenge.Challenge
+import com.readingbat.dsl.challenge.FailedEvaluations
+import com.readingbat.dsl.challenge.FailedEvaluations.Companion.RETRY_INTERVAL
 import com.readingbat.dsl.evalContentDsl
 import com.readingbat.dsl.evaluated
 import com.readingbat.dsl.toSnapshot
@@ -44,7 +46,6 @@ import kotlinx.coroutines.sync.withLock
 import java.io.FileNotFoundException
 import java.io.IOException
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.TimeSource
 
 /**
@@ -82,8 +83,8 @@ internal class ContentLoader(
   private var snapshot: ContentSnapshot? = null
   private var lastFailure: FailedBuild? = null
 
-  // The keys of challenges that can't be evaluated, so that they aren't tried again at every check
-  private val unevaluable: MutableSet<String> = mutableSetOf()
+  // The challenges that can't be evaluated, by their keys
+  private var unevaluable = FailedEvaluations(timeSource)
 
   /** Loads the content, and then checks it for changes until cancelled. */
   suspend fun run() {
@@ -123,8 +124,8 @@ internal class ContentLoader(
   suspend fun rebuild(logId: String) {
     logIfBusy(logId)
     mutex.withLock {
-      unevaluable.clear()
-      Challenge.forgetFailures()
+      unevaluable = FailedEvaluations(timeSource)
+      Challenge.forgetFailures(timeSource)
       build(newSources(), previous = null, logId = logId)
     }
   }
@@ -181,9 +182,10 @@ internal class ContentLoader(
     served.origin = moved.origin
 
     // A challenge that is served in its old version already has answers, so its new one is tried in a copy
-    val hasOld = moved.challenges.any { it.isMissing() && it.oldVersion != null }
+    val missing = moved.missing()
+    val hasOld = moved.challenges.any { it.key in missing && it.oldVersion != null }
     val target = if (hasOld) moved.toContent(sources) else served
-    val complete = evaluate(moved, target, logId)
+    val complete = evaluate(moved, target, missing, logId)
     if (hasOld && complete != moved) serve(complete, target) else snapshot = complete
     if (complete != current) store?.save(complete)
   }
@@ -258,7 +260,7 @@ internal class ContentLoader(
       store?.save(next)
     }
 
-    val complete = evaluate(next, nextContent, logId)
+    val complete = evaluate(next, nextContent, next.missing(), logId)
     if (isFirst) snapshot = complete else serve(complete, nextContent)
     store?.save(complete)
     log("Loaded ${complete.describe()}", logId)
@@ -271,14 +273,25 @@ internal class ContentLoader(
     snapshot = served
   }
 
-  /** Returns [from] with the answers it lacks, by evaluating those challenges in [with], the content made from it. */
-  private suspend fun evaluate(from: ContentSnapshot, with: ReadingBatContent, logId: String = ""): ContentSnapshot {
-    val missing = from.challenges.count { it.isMissing() }
-    if (missing == 0) return from
+  /** The keys of the challenges that have no answers and are due to be evaluated. */
+  private fun ContentSnapshot.missing(): Set<String> =
+    challenges.filter { it.evaluated == null }.mapNotNull { it.key }.filter { it !in unevaluable }.toSet()
 
-    val progress = Progress(missing, logId)
+  /**
+   * Returns [from] with the answers of the challenges whose keys are in [missing], by evaluating them in [with], the
+   * content made from it. Others can become due meanwhile, but [with] may have their old versions, so they have to wait.
+   */
+  private suspend fun evaluate(
+    from: ContentSnapshot,
+    with: ReadingBatContent,
+    missing: Set<String>,
+    logId: String,
+  ): ContentSnapshot {
+    if (missing.isEmpty()) return from
+
+    val progress = Progress(from.challenges.count { it.key in missing }, logId)
     return from.mapChallenges {
-      if (it.isMissing()) {
+      if (it.key in missing) {
         val challenge = with[languageType, groupName].findChallenge(it.name)
         val evaluated = tryToEvaluate(challenge, progress, it.key)
         if (evaluated == null) it else it.copy(evaluated = evaluated, oldVersion = null)
@@ -287,8 +300,6 @@ internal class ContentLoader(
       }
     }
   }
-
-  private fun ChallengeSnapshot.isMissing() = evaluated == null && key != null && key !in unevaluable
 
   /** Returns the answers of [challenge], or null if it can't be evaluated, which is then remembered for its [key]. */
   private suspend fun tryToEvaluate(
@@ -301,7 +312,7 @@ internal class ContentLoader(
         logger.error(e) { "Unable to evaluate ${challenge.path}" }
         logToShim("Unable to evaluate ${challenge.path}: ${e.message}", progress.logId)
         metrics.challengeEvaluationFailedCount.labelValues(agentLaunchId()).inc()
-        if (key != null && !e.isTransient()) unevaluable += key
+        if (key != null && !e.isTransient()) unevaluable.add(key, e)
       }
       .also { progress.next() }
       .getOrNull()
@@ -322,7 +333,10 @@ internal class ContentLoader(
     }
   }
 
-  /** A build that failed. A script that doesn't compile won't until one of its [inputs] changes. */
+  /**
+   * A build that failed. A script that doesn't compile won't until one of its [inputs] changes, but something a build
+   * needs can come back without a new commit, so even an unchanged one is retried now and then.
+   */
   private inner class FailedBuild(var inputs: BuildInputs, private val transient: Boolean) {
     private val time = timeSource.markNow()
 
@@ -332,9 +346,6 @@ internal class ContentLoader(
   companion object {
     private val logger = KotlinLogging.logger {}
     private const val PROGRESS_STEP = 25
-
-    // Something a build needs can come back without a new commit, so even an unchanged one is retried now and then
-    internal val RETRY_INTERVAL = 1.hours
 
     private fun log(msg: String, logId: String) {
       logger.info { msg }

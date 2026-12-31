@@ -81,6 +81,9 @@ object Constants {
   val DBMS_DOWN = Message("Database is down", true)
 
   const val FLOW_BUFFER_CAPACITY = 64
+
+  /** Enough for every update from clearing a large group: one for each question, and one for each challenge. */
+  const val DASHBOARD_BUFFER_CAPACITY = 4096
 }
 
 /** HOCON property path segments used to construct [Property] names. */

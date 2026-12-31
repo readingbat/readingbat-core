@@ -38,6 +38,7 @@ import com.readingbat.dsl.ReadingBatDslMarker
 import com.readingbat.dsl.RepoRef
 import com.readingbat.dsl.ReturnType
 import com.readingbat.dsl.agentLaunchId
+import com.readingbat.dsl.challenge.FailedEvaluations.RepeatedFailure
 import com.readingbat.dsl.declaredReturnType
 import com.readingbat.dsl.parse.JavaParse
 import com.readingbat.dsl.parse.JavaParse.convertToScript
@@ -62,10 +63,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.file.Paths
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.incrementAndFetch
 import kotlin.reflect.typeOf
+import kotlin.time.TimeSource
 import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
 
@@ -152,12 +153,14 @@ sealed class Challenge(
   // Dispatchers.IO so it does not block a request-serving dispatcher thread.
   private suspend fun measureParsing(code: String): FunctionInfo {
     val script = md5Of(languageName, declaredReturnType, code)
-    failures[script]?.let { throw RepeatedFailure("$this failed earlier, so it isn't run again: $it") }
+    // Read once: a reset that comes while the script runs replaces these, and mustn't get this run's failure
+    val known = failures
+    known[script]?.let { throw RepeatedFailure("$this failed earlier, so it isn't run again: ${it.message}", it) }
 
     val timer = metrics.challengeParseDuration.labelValues(agentLaunchId(), languageType.toString()).startTimer()
     return try {
       runCatchingCancellable { withContext(Dispatchers.IO) { computeFunctionInfo(code) } }
-        .onFailure { e -> if (e is Exception) failures[script] = e.message.orEmpty() }
+        .onFailure { e -> if (e is Exception) known.add(script, e) }
         .getOrThrow()
     } finally {
       timer.observeDuration()
@@ -253,20 +256,20 @@ sealed class Challenge(
 
   override fun toString() = "$languageName $groupName $challengeName"
 
-  private class RepeatedFailure(message: String) : IllegalStateException(message)
-
   companion object {
     internal val logger = KotlinLogging.logger {}
     internal val counter = AtomicInt(0)
     internal const val DESC = "@desc "
 
-    // Why each challenge that failed or ran out of time did, by a hash of its script and return type. Nothing can stop
-    // a script in an endless loop, so running it again would tie up another thread, and a CPU, until the server exits.
-    // These outlast the content, since a push to some other file doesn't end the loop, and a fix changes the hash.
-    private val failures = ConcurrentHashMap<String, String>()
+    // The challenges that failed, by a hash of their script and return type. These outlast the content, since a push to
+    // some other file doesn't end an endless loop, and a fix changes the hash.
+    @Volatile
+    private var failures = FailedEvaluations(TimeSource.Monotonic)
 
     /** Lets challenges that failed run again, in case one only ran out of time because the server was busy. */
-    internal fun forgetFailures() = failures.clear()
+    internal fun forgetFailures(timeSource: TimeSource = TimeSource.Monotonic) {
+      failures = FailedEvaluations(timeSource)
+    }
 
     internal fun challenge(
       challengeGroup: ChallengeGroup<*>,

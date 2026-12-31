@@ -17,9 +17,15 @@
 
 package com.readingbat.server.ws
 
-import com.readingbat.common.Constants.FLOW_BUFFER_CAPACITY
+import com.readingbat.common.Constants.DASHBOARD_BUFFER_CAPACITY
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldHaveSize
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration.Companion.seconds
 
@@ -37,9 +43,27 @@ class DashboardFlowTest : StringSpec() {
         // With SUSPEND this blocks once the buffer fills (no collector) and times out; with
         // DROP_OLDEST every emit returns immediately.
         withTimeout(5.seconds) {
-          repeat(FLOW_BUFFER_CAPACITY + 500) { flow.emit(it) }
+          repeat(DASHBOARD_BUFFER_CAPACITY + 500) { flow.emit(it) }
         }
       }
     }
+
+    "a collector that falls behind still gets every update from clearing a large group" {
+      val flow = dashboardFlow<Int>()
+      coroutineScope {
+        val received =
+          async(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(5.seconds) { flow.take(LARGE_CLEAR).toList() }
+          }
+        // The collector shares this thread, so it gets nothing until all of these have been sent
+        repeat(LARGE_CLEAR) { flow.emit(it) }
+        received.await() shouldHaveSize LARGE_CLEAR
+      }
+    }
+  }
+
+  private companion object {
+    // One update for each question and one for each challenge, in a group of 100 challenges with 9 questions each
+    const val LARGE_CLEAR = 1000
   }
 }

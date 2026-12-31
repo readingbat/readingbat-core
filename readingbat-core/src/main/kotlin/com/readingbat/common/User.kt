@@ -41,6 +41,7 @@ import com.readingbat.dsl.challenge.Challenge
 import com.readingbat.dsl.isDbmsEnabled
 import com.readingbat.posts.ChallengeHistory
 import com.readingbat.posts.LikeDislike
+import com.readingbat.posts.UserAnswerQueue
 import com.readingbat.server.BrowserSessionsTable
 import com.readingbat.server.ClassesTable
 import com.readingbat.server.EnrolleesTable
@@ -54,6 +55,7 @@ import com.readingbat.server.UserAnswerHistoryTable
 import com.readingbat.server.UserChallengeInfoTable
 import com.readingbat.server.UserSessionsTable
 import com.readingbat.server.UsersTable
+import com.readingbat.server.userAnswerHistoryIndex
 import com.readingbat.server.userSessionIndex
 import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.html.Entities.nbsp
@@ -315,6 +317,20 @@ class User {
   fun answerHistoryInTransaction(md5Val: String, invocationVal: Invocation): ChallengeHistory =
     answerHistoryQuery(md5Val, invocationVal)
 
+  internal fun saveAnswerHistoryInTransaction(md5Val: String, history: ChallengeHistory) {
+    with(UserAnswerHistoryTable) {
+      upsert(conflictIndex = userAnswerHistoryIndex) { row ->
+        row[userRef] = userDbmsId
+        row[md5] = md5Val
+        row[invocation] = history.invocation.value
+        row[updated] = nowInstant()
+        row[correct] = history.correct
+        row[incorrectAttempts] = history.incorrectAttempts
+        row[historyJson] = Json.encodeToString(history.answers)
+      }
+    }
+  }
+
   private fun answerHistoryQuery(md5Val: String, invocationVal: Invocation): ChallengeHistory =
     with(UserAnswerHistoryTable) {
       select(invocation, correct, incorrectAttempts, historyJson)
@@ -509,26 +525,29 @@ class User {
   /**
    * Deletes this user's answers to [challenges], with their check marks and likes, and clears them from the page of a
    * teacher who is watching. Finds the answers by the invocations saved with them, so that no challenge has to be
-   * evaluated.
+   * evaluated. Waits its turn with the user's saves, since one that had already read the old answers would write them
+   * back.
    */
   suspend fun clearAnswers(challenges: List<Challenge>) {
     val cleared =
-      transaction {
-        with(UserChallengeInfoTable) {
-          deleteWhere { (userRef eq userDbmsId) and (md5 inList challenges.map { it.md5() }) }
-        }
+      UserAnswerQueue.submitForUser(userDbmsId) {
+        transaction {
+          with(UserChallengeInfoTable) {
+            deleteWhere { (userRef eq userDbmsId) and (md5 inList challenges.map { it.md5() }) }
+          }
 
-        with(UserAnswerHistoryTable) {
-          val saved =
-            select(md5, invocation)
-              .where { userRef eq userDbmsId }
-              .associate { it[md5] to Invocation(it[invocation]) }
-          val answers =
-            challenges.associateWith { challenge ->
-              saved.filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
-            }
-          deleteWhere { (userRef eq userDbmsId) and (md5 inList answers.values.flatMap { it.keys }) }
-          answers.mapValues { (_, found) -> found.values }
+          with(UserAnswerHistoryTable) {
+            val saved =
+              select(md5, invocation)
+                .where { userRef eq userDbmsId }
+                .associate { it[md5] to Invocation(it[invocation]) }
+            val answers =
+              challenges.associateWith { challenge ->
+                saved.filter { (answerMd5, invocation) -> answerMd5 == challenge.md5(invocation) }
+              }
+            deleteWhere { (userRef eq userDbmsId) and (md5 inList answers.values.flatMap { it.keys }) }
+            answers.mapValues { (_, found) -> found.values }
+          }
         }
       }
 
